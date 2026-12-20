@@ -52,3 +52,4 @@ Within ~3 minutes:
 - New APK is downloadable at: `https://github.com/GaneshKarthi2007/shg-app/releases/latest`
 - Installed mobile apps detect `v1.0.2` from `version.json` and show the one-tap **Update Banner**.
 - Check **Settings → App Version & Updates → Check for Updates** to test anytime!
+

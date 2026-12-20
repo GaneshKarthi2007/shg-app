@@ -45,6 +45,18 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
   return 0;
 }
 
+/**
+ * Returns true whenever the stored last-login version differs from the
+ * currently running app version (forces a fresh sign-in after every update).
+ */
+export function shouldForceRelogin(
+  lastLoginVersion: string | null | undefined,
+  currentVersion: string = APP_VERSION,
+): boolean {
+  if (!lastLoginVersion || !lastLoginVersion.trim()) return true;
+  return lastLoginVersion.trim() !== currentVersion.trim();
+}
+
 export async function checkForAppUpdate(
   url: string = VERSION_CHECK_URL,
   currentVersion: string = APP_VERSION,

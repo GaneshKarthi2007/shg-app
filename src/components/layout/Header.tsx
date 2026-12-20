@@ -1,4 +1,4 @@
-import { ArrowLeft, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, Menu, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -9,13 +9,17 @@ function shouldShowBack(pathname: string): boolean {
   return (
     pathname === '/reports' ||
     pathname === '/settings' ||
-    pathname === '/login' ||
+    pathname === '/bank-accounts' ||
     pathname.startsWith('/members/') ||
     pathname.startsWith('/loans/')
   );
 }
 
-export function Header() {
+interface HeaderProps {
+  onOpenMenu: () => void;
+}
+
+export function Header({ onOpenMenu }: HeaderProps) {
   const { i18n, t } = useTranslation();
   const { group } = useAuth();
   const { isOnline, pendingCount, isSyncing, syncNow } = useSync();
@@ -36,7 +40,7 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-brand-dark/20 bg-brand text-white safe-top">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-gradient-to-r from-[#0F6B4F] to-[#0B523C] text-white shadow-sm safe-top">
       <div className="mx-auto flex w-full max-w-[480px] items-center justify-between gap-2 px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           {showBack ? (
@@ -44,21 +48,23 @@ export function Header() {
               type="button"
               onClick={handleBack}
               aria-label={t('header.back')}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white active:bg-white/20"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/12 text-white active:bg-white/25"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
           ) : (
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-base font-bold"
-              aria-hidden="true"
+            <button
+              type="button"
+              onClick={onOpenMenu}
+              aria-label={t('header.openMenu')}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white active:bg-white/25"
             >
-              {isTamil ? 'சு' : 'S'}
-            </div>
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
           )}
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold leading-tight">
+            <p className="truncate text-sm font-bold leading-tight tracking-tight">
               {displayGroupName}
             </p>
             <div className="mt-0.5 flex items-center gap-1.5">

@@ -90,3 +90,39 @@ export interface Attendance {
   updated_at?: string;
 }
 
+export type PaymentMode = 'cash' | 'non_cash';
+export type SettlementStatus = 'settled' | 'pending';
+
+export interface BankAccount {
+  id: string;
+  group_id: string;
+  account_name: string;
+  bank_name: string;
+  account_number_last4: string;
+  ifsc: string;
+  upi_id: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BillingSettlement {
+  id: string;
+  group_id: string;
+  member_id: string;
+  loan_id: string | null;
+  billed_on: string;
+  full_amount: number;
+  saving_amount: number;
+  loan_interest_amount: number;
+  loan_principal_amount: number;
+  surplus_amount: number;
+  payment_mode: PaymentMode;
+  bank_account_id: string | null;
+  bank_account_label: string;
+  reference_no: string;
+  status: SettlementStatus;
+  notes: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
