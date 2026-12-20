@@ -1,41 +1,42 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#0F6B4F',
-          dark: '#0B523C',
-          light: '#E6F4EF',
-          border: '#B8DDD0',
+          DEFAULT: 'rgb(var(--brand) / <alpha-value>)',
+          dark: 'rgb(var(--brand-dark) / <alpha-value>)',
+          light: 'rgb(var(--brand-light) / <alpha-value>)',
+          border: 'rgb(var(--brand-border) / <alpha-value>)',
         },
         surface: {
-          bg: '#F6F4EE',
-          card: '#FFFFFF',
-          border: '#E2DDD2',
-          muted: '#ECE8DF',
+          bg: 'rgb(var(--surface-bg) / <alpha-value>)',
+          card: 'rgb(var(--surface-card) / <alpha-value>)',
+          border: 'rgb(var(--surface-border) / <alpha-value>)',
+          muted: 'rgb(var(--surface-muted) / <alpha-value>)',
         },
         ink: {
-          primary: '#17211D',
-          secondary: '#4A5952',
-          muted: '#526059',
+          primary: 'rgb(var(--ink-primary) / <alpha-value>)',
+          secondary: 'rgb(var(--ink-secondary) / <alpha-value>)',
+          muted: 'rgb(var(--ink-muted) / <alpha-value>)',
         },
         status: {
-          success: '#0F6B4F',
-          successBg: '#E6F4EF',
-          warn: '#92400E',
-          warnBg: '#FEF3C7',
-          danger: '#B42318',
-          dangerBg: '#FEE4E2',
+          success: 'rgb(var(--status-success) / <alpha-value>)',
+          successBg: 'rgb(var(--status-success-bg) / <alpha-value>)',
+          warn: 'rgb(var(--status-warn) / <alpha-value>)',
+          warnBg: 'rgb(var(--status-warn-bg) / <alpha-value>)',
+          danger: 'rgb(var(--status-danger) / <alpha-value>)',
+          dangerBg: 'rgb(var(--status-danger-bg) / <alpha-value>)',
         },
       },
       fontFamily: {
         sans: ['"Noto Sans Tamil"', '"Inter"', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(23, 33, 29, 0.04), 0 1px 3px rgba(23, 33, 29, 0.03)',
-        nav: '0 -2px 10px rgba(23, 33, 29, 0.06)',
+        card: '0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04)',
+        nav: '0 -2px 10px rgba(0, 0, 0, 0.08)',
       },
       minHeight: {
         touch: '44px',
@@ -47,4 +48,3 @@ export default {
   },
   plugins: [],
 };
-

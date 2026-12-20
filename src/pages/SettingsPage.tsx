@@ -8,10 +8,14 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Monitor,
+  Moon,
   RefreshCw,
   Save,
   ShieldCheck,
+  Sun,
   Tag,
+  Type,
   UserCheck,
 } from 'lucide-react';
 import { useForm, type Resolver } from 'react-hook-form';
@@ -21,6 +25,15 @@ import { BilingualText } from '../components/ui/BilingualText';
 import { Card } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import { setAppLanguage, type SupportedLanguage } from '../lib/i18n';
+import {
+  FONT_SIZE_PX,
+  getSavedFontSize,
+  getSavedThemeMode,
+  setFontSize,
+  setThemeMode,
+  type FontSizePreset,
+  type ThemeMode,
+} from '../lib/preferences';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { groupSettingsSchema, type GroupSettingsValues } from '../lib/validation';
 import {
@@ -45,6 +58,8 @@ export function SettingsPage() {
 
   const [saveMessage, setSaveMessage] = useState<'saved' | 'error' | null>(null);
   const [saveErrorText, setSaveErrorText] = useState<string | null>(null);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => getSavedThemeMode());
+  const [fontSize, setFontSizeState] = useState<FontSizePreset>(() => getSavedFontSize());
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [updateError, setUpdateError] = useState(false);
@@ -142,6 +157,111 @@ export function SettingsPage() {
               </button>
             );
           })}
+        </div>
+      </Card>
+
+      {/* Dark / Light / System Theme */}
+      <Card className="space-y-3">
+        <BilingualText
+          as="h2"
+          i18nKey="settings.themeSection"
+          primaryClassName="text-sm font-bold text-ink-primary"
+        />
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              { mode: 'light', labelKey: 'settings.themeLight', Icon: Sun },
+              { mode: 'dark', labelKey: 'settings.themeDark', Icon: Moon },
+              { mode: 'system', labelKey: 'settings.themeSystem', Icon: Monitor },
+            ] as const
+          ).map(({ mode, labelKey, Icon }) => {
+            const active = themeMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  setThemeMode(mode);
+                  setThemeModeState(mode);
+                }}
+                aria-pressed={active}
+                className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center transition-colors ${
+                  active
+                    ? 'border-brand bg-brand-light text-brand-dark'
+                    : 'border-surface-border bg-surface-card text-ink-primary hover:bg-surface-muted'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <BilingualText
+                  i18nKey={labelKey}
+                  primaryClassName="text-xs font-semibold"
+                  secondaryClassName="text-[10px]"
+                  compact
+                />
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* App-wide Font Size */}
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Type className="h-4 w-4 text-brand" aria-hidden="true" />
+            <BilingualText
+              as="h2"
+              i18nKey="settings.fontSizeSection"
+              primaryClassName="text-sm font-bold text-ink-primary"
+            />
+          </div>
+          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-secondary">
+            {FONT_SIZE_PX[fontSize]}px
+          </span>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {(
+            [
+              { preset: 'small', short: 'A-', labelKey: 'settings.fontSmall' },
+              { preset: 'normal', short: 'A', labelKey: 'settings.fontNormal' },
+              { preset: 'large', short: 'A+', labelKey: 'settings.fontLarge' },
+              { preset: 'xlarge', short: 'A++', labelKey: 'settings.fontXLarge' },
+            ] as const
+          ).map(({ preset, short, labelKey }) => {
+            const active = fontSize === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setFontSize(preset);
+                  setFontSizeState(preset);
+                }}
+                aria-pressed={active}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1.5 text-center transition-colors ${
+                  active
+                    ? 'border-brand bg-brand-light text-brand-dark'
+                    : 'border-surface-border bg-surface-card text-ink-primary hover:bg-surface-muted'
+                }`}
+              >
+                <span className="text-sm font-bold">{short}</span>
+                <BilingualText
+                  i18nKey={labelKey}
+                  primaryClassName="text-[10px] font-semibold"
+                  secondaryClassName="hidden"
+                  compact
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rounded-xl bg-surface-muted px-3 py-2">
+          <BilingualText
+            i18nKey="settings.fontPreview"
+            primaryClassName="text-sm font-medium text-ink-primary"
+          />
         </div>
       </Card>
 

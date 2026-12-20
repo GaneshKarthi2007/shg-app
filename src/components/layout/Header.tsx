@@ -1,10 +1,9 @@
-import { ArrowLeft, Languages, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSync } from '../../contexts/SyncContext';
 import { localizeMixedText } from '../../lib/format';
-import { setAppLanguage } from '../../lib/i18n';
 
 function shouldShowBack(pathname: string): boolean {
   return (
@@ -28,10 +27,6 @@ export function Header() {
   const showBack = shouldShowBack(location.pathname);
   const displayGroupName = localizeMixedText(group?.name, lang, t('app.defaultGroup'));
 
-  const toggleLanguage = () => {
-    setAppLanguage(isTamil ? 'en' : 'ta');
-  };
-
   const handleBack = () => {
     if (window.history.length > 1) {
       navigate(-1);
@@ -43,7 +38,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-brand-dark/20 bg-brand text-white safe-top">
       <div className="mx-auto flex w-full max-w-[480px] items-center justify-between gap-2 px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           {showBack ? (
             <button
               type="button"
@@ -109,29 +104,17 @@ export function Header() {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            aria-label={t('header.switchLanguage')}
-            className="flex min-h-touch items-center gap-1 rounded-xl bg-white/15 px-2.5 text-xs font-semibold text-white active:bg-white/25"
-          >
-            <Languages className="h-4 w-4" aria-hidden="true" />
-            <span>{isTamil ? 'EN' : 'தமிழ்'}</span>
-          </button>
-
-          <Link
-            to="/settings"
-            aria-label={t('header.settings')}
-            className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-              location.pathname === '/settings'
-                ? 'bg-white text-brand'
-                : 'bg-white/15 text-white active:bg-white/25'
-            }`}
-          >
-            <Settings className="h-5 w-5" aria-hidden="true" />
-          </Link>
-        </div>
+        <Link
+          to="/settings"
+          aria-label={t('header.settings')}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+            location.pathname === '/settings'
+              ? 'bg-white text-brand'
+              : 'bg-white/15 text-white active:bg-white/25'
+          }`}
+        >
+          <Settings className="h-5 w-5" aria-hidden="true" />
+        </Link>
       </div>
     </header>
   );

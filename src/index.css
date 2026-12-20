@@ -2,19 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand: 15 107 79;
+  --brand-dark: 11 82 60;
+  --brand-light: 230 244 239;
+  --brand-border: 184 221 208;
+
+  --surface-bg: 246 244 238;
+  --surface-card: 255 255 255;
+  --surface-border: 226 221 210;
+  --surface-muted: 236 232 223;
+
+  --ink-primary: 23 33 29;
+  --ink-secondary: 74 89 82;
+  --ink-muted: 82 96 89;
+
+  --status-success: 15 107 79;
+  --status-success-bg: 230 244 239;
+  --status-warn: 146 64 14;
+  --status-warn-bg: 254 243 199;
+  --status-danger: 180 35 24;
+  --status-danger-bg: 254 226 226;
+
+  font-size: 16px;
+}
+
+.dark {
+  --brand: 21 140 104;
+  --brand-dark: 94 234 212;
+  --brand-light: 20 48 38;
+  --brand-border: 35 83 66;
+
+  --surface-bg: 14 21 18;
+  --surface-card: 22 32 27;
+  --surface-border: 38 53 46;
+  --surface-muted: 29 41 35;
+
+  --ink-primary: 240 245 242;
+  --ink-secondary: 184 199 191;
+  --ink-muted: 159 176 167;
+
+  --status-success: 94 234 212;
+  --status-success-bg: 19 46 41;
+  --status-warn: 252 211 77;
+  --status-warn-bg: 51 39 15;
+  --status-danger: 252 165 165;
+  --status-danger-bg: 59 24 26;
+
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     font-family: 'Noto Sans Tamil', 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #f6f4ee;
-    color: #17211d;
+    background-color: rgb(var(--surface-bg));
+    color: rgb(var(--ink-primary));
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: #f6f4ee;
-    color: #17211d;
+    background-color: rgb(var(--surface-bg));
+    color: rgb(var(--ink-primary));
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
   button,
@@ -26,9 +77,30 @@
   }
 
   :focus-visible {
-    outline: 2px solid #0f6b4f;
+    outline: 2px solid rgb(var(--brand));
     outline-offset: 2px;
   }
+}
+
+/* Keep form inputs & light-surface buttons legible in dark mode */
+.dark .bg-white {
+  background-color: rgb(var(--surface-card));
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  color: rgb(var(--ink-primary));
+}
+
+.dark header {
+  background-color: #0b4f3a;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark header .bg-white.text-brand {
+  background-color: rgb(var(--surface-card));
+  color: rgb(var(--brand-dark));
 }
 
 @layer utilities {
@@ -44,4 +116,3 @@
     padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
   }
 }
-
