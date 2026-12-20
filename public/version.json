@@ -1,7 +1,7 @@
 {
-  "version": "1.0.3",
-  "versionCode": 4,
+  "version": "1.0.4",
+  "versionCode": 5,
   "releasedAt": "2026-12-20",
-  "releaseNotes": "Bulk opening savings, auto joined date (10th), dd/mm/yyyy date inputs, family code multi-chit billing, batch settlements, native PDF/Excel downloads, styled dropdowns, loan delete, SHG loader, device SSO, and WhatsApp password approval",
+  "releaseNotes": "Fix Android APK build with Capacitor 8 compatible Filesystem & Share plugins",
   "apkUrl": ""
 }
