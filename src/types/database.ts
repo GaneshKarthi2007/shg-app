@@ -1,0 +1,92 @@
+export type UserRole = 'admin' | 'member';
+export type MemberStatus = 'active' | 'inactive';
+export type LoanStatus = 'requested' | 'active' | 'closed';
+
+export interface Group {
+  id: string;
+  name: string;
+  village: string;
+  district: string;
+  default_saving: number;
+  default_interest_pct: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Profile {
+  user_id: string;
+  group_id: string;
+  role: UserRole;
+  full_name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Member {
+  id: string;
+  group_id: string;
+  name_ta: string;
+  name_en: string;
+  phone: string;
+  joined_on: string;
+  status: MemberStatus;
+  photo_url: string | null;
+  id_last4: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Meeting {
+  id: string;
+  group_id: string;
+  meeting_date: string;
+  venue: string;
+  minutes: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SavingsEntry {
+  id: string;
+  group_id: string;
+  member_id: string;
+  meeting_id: string;
+  amount: number;
+  paid_on: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Loan {
+  id: string;
+  group_id: string;
+  member_id: string;
+  principal: number;
+  interest_pct: number;
+  term_months: number;
+  issued_on: string;
+  status: LoanStatus;
+  purpose: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LoanRepayment {
+  id: string;
+  loan_id: string;
+  amount: number;
+  principal_part: number;
+  interest_part: number;
+  paid_on: string;
+  created_at?: string;
+}
+
+export interface Attendance {
+  id: string;
+  meeting_id: string;
+  member_id: string;
+  present: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+

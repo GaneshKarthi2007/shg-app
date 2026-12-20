@@ -1,0 +1,328 @@
+import { useState } from 'react';
+import {
+  CalendarCheck2,
+  Edit3,
+  Landmark,
+  Phone,
+  Shield,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { BilingualText } from '../components/ui/BilingualText';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { Card, EmptyState, ErrorState, LoadingState } from '../components/ui/States';
+import { useAuth } from '../contexts/AuthContext';
+import { useDeleteMember, useMemberPassbook } from '../features/members/hooks';
+import { formatINR, formatShortDate, localizeMixedText } from '../lib/format';
+
+export function MemberDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { i18n, t } = useTranslation();
+  const { isAdmin } = useAuth();
+
+  const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(id);
+  const deleteMutation = useDeleteMember();
+
+  const [tab, setTab] = useState<'savings' | 'loans'>('savings');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const isTamil = i18n.language !== 'en';
+  const lang = isTamil ? 'ta' : 'en';
+
+  if (isLoading) return <LoadingState />;
+  if (isError) return <ErrorState onRetry={() => void refetch()} />;
+  if (!passbook) {
+    return (
+      <div className="space-y-4">
+        <EmptyState
+          messageKey="members.memberNotFound"
+          action={
+            <Link
+              to="/members"
+              className="inline-flex min-h-touch items-center justify-center rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white"
+            >
+              <BilingualText
+                i18nKey="members.backToMembers"
+                secondaryClassName="text-white/90"
+                compact
+              />
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const { member, totalSavings, activeLoanBalance, attendedCount, totalMeetings, savings, loans } =
+    passbook;
+  const primaryName = isTamil ? member.name_ta : member.name_en;
+  const secondaryName = isTamil ? member.name_en : null;
+
+  const handleConfirmDelete = async () => {
+    try {
+      await deleteMutation.mutateAsync(member.id);
+      setConfirmOpen(false);
+      navigate('/members');
+    } catch {
+      setConfirmOpen(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Profile Card */}
+      <Card className="space-y-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold leading-tight text-ink-primary">
+              {primaryName}
+            </h1>
+            {secondaryName && (
+              <p className="mt-0.5 text-sm text-ink-muted">{secondaryName}</p>
+            )}
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              member.status === 'active'
+                ? 'bg-status-successBg text-status-success'
+                : 'bg-surface-muted text-ink-secondary'
+            }`}
+          >
+            {member.status === 'active'
+              ? t('members.statusActive')
+              : t('members.statusInactive')}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2 text-xs text-ink-secondary">
+          {member.phone && (
+            <a
+              href={`tel:${member.phone}`}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand-light px-3 py-1.5 font-semibold text-brand-dark"
+            >
+              <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tabular-nums">{member.phone}</span>
+            </a>
+          )}
+          <span className="inline-flex min-h-[40px] items-center rounded-xl bg-surface-muted px-3 py-1.5 font-medium">
+            {t('members.joinedOn')}: {formatShortDate(member.joined_on, lang)}
+          </span>
+          {member.id_last4 && (
+            <span className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-surface-muted px-3 py-1.5 font-medium tabular-nums">
+              <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('members.idMaskedPrefix')}
+              {member.id_last4}
+            </span>
+          )}
+        </div>
+
+        {isAdmin && (
+          <div className="grid grid-cols-2 gap-2.5 border-t border-surface-border pt-3">
+            <Link
+              to={`/members/${member.id}/edit`}
+              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-brand bg-white px-3 text-sm font-semibold text-brand active:bg-surface-muted"
+            >
+              <Edit3 className="h-4 w-4" aria-hidden="true" />
+              <BilingualText
+                i18nKey="common.edit"
+                primaryClassName="text-brand"
+                compact
+              />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(true)}
+              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-status-danger/30 bg-status-dangerBg px-3 text-sm font-semibold text-status-danger"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <BilingualText
+                i18nKey="common.delete"
+                primaryClassName="text-status-danger"
+                compact
+              />
+            </button>
+          </div>
+        )}
+      </Card>
+
+      {/* Summary metrics */}
+      <div className="grid grid-cols-3 gap-2">
+        <Card className="p-3 text-center">
+          <Wallet className="mx-auto h-4 w-4 text-brand" aria-hidden="true" />
+          <p className="mt-1 text-[10px] font-semibold text-ink-secondary">
+            {t('members.totalSaved')}
+          </p>
+          <p className="mt-0.5 text-sm font-bold tabular-nums text-brand">
+            {formatINR(totalSavings)}
+          </p>
+        </Card>
+        <Card className="p-3 text-center">
+          <Landmark className="mx-auto h-4 w-4 text-status-warn" aria-hidden="true" />
+          <p className="mt-1 text-[10px] font-semibold text-ink-secondary">
+            {t('members.loanBalance')}
+          </p>
+          <p className="mt-0.5 text-sm font-bold tabular-nums text-ink-primary">
+            {formatINR(activeLoanBalance)}
+          </p>
+        </Card>
+        <Card className="p-3 text-center">
+          <CalendarCheck2 className="mx-auto h-4 w-4 text-brand" aria-hidden="true" />
+          <p className="mt-1 text-[10px] font-semibold text-ink-secondary">
+            {t('members.attendance')}
+          </p>
+          <p className="mt-0.5 text-sm font-bold tabular-nums text-ink-primary">
+            {attendedCount}/{totalMeetings}
+          </p>
+        </Card>
+      </div>
+
+      {/* Passbook Tabs */}
+      <div className="space-y-3">
+        <BilingualText
+          as="h2"
+          i18nKey="members.passbook"
+          primaryClassName="text-base font-bold text-ink-primary"
+        />
+
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-muted p-1">
+          <button
+            type="button"
+            onClick={() => setTab('savings')}
+            className={`min-h-[46px] rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
+              tab === 'savings' ? 'bg-white text-brand shadow-sm' : 'text-ink-secondary'
+            }`}
+          >
+            <BilingualText i18nKey="members.savingsHistory" compact />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('loans')}
+            className={`min-h-[46px] rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
+              tab === 'loans' ? 'bg-white text-brand shadow-sm' : 'text-ink-secondary'
+            }`}
+          >
+            <BilingualText i18nKey="members.loansHistory" compact />
+          </button>
+        </div>
+
+        {tab === 'savings' ? (
+          savings.length === 0 ? (
+            <EmptyState messageKey="members.noSavings" />
+          ) : (
+            <Card className="divide-y divide-surface-border p-0">
+              {savings.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink-primary">
+                      {formatShortDate(entry.paid_on, lang)}
+                    </p>
+                    {entry.venue && (
+                      <p className="truncate text-[11px] text-ink-muted">
+                        {localizeMixedText(entry.venue, lang)}
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-brand">
+                    {formatINR(Number(entry.amount))}
+                  </span>
+                </div>
+              ))}
+            </Card>
+          )
+        ) : loans.length === 0 ? (
+          <EmptyState messageKey="members.noLoans" />
+        ) : (
+          <div className="space-y-3">
+            {loans.map((loan) => {
+              const statusKey =
+                loan.status === 'active'
+                  ? 'members.loanStatusActive'
+                  : loan.status === 'closed'
+                    ? 'members.loanStatusClosed'
+                    : 'members.loanStatusRequested';
+              const statusStyle =
+                loan.status === 'active'
+                  ? 'bg-status-warnBg text-status-warn'
+                  : loan.status === 'closed'
+                    ? 'bg-status-successBg text-status-success'
+                    : 'bg-surface-muted text-ink-secondary';
+
+              return (
+                <Card key={loan.id} className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold tabular-nums text-ink-primary">
+                        {formatINR(Number(loan.principal))} · {loan.interest_pct}% ·{' '}
+                        {loan.term_months} {t('members.termMonths')}
+                      </p>
+                      <p className="text-[11px] text-ink-muted">
+                        {formatShortDate(loan.issued_on, lang)}
+                        {loan.purpose ? ` · ${localizeMixedText(loan.purpose, lang)}` : ''}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle}`}>
+                      {t(statusKey)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface-muted p-2.5 text-center text-[11px]">
+                    <div>
+                      <p className="text-ink-secondary">{t('members.principal')}</p>
+                      <p className="font-bold tabular-nums">{formatINR(Number(loan.principal))}</p>
+                    </div>
+                    <div>
+                      <p className="text-ink-secondary">{t('members.repaid')}</p>
+                      <p className="font-bold tabular-nums text-brand">{formatINR(loan.repaidPrincipal)}</p>
+                    </div>
+                    <div>
+                      <p className="text-ink-secondary">{t('members.remaining')}</p>
+                      <p className="font-bold tabular-nums text-ink-primary">{formatINR(loan.remainingBalance)}</p>
+                    </div>
+                  </div>
+
+                  {loan.repayments.length > 0 && (
+                    <div className="divide-y divide-surface-border border-t border-surface-border pt-1">
+                      {loan.repayments.map((r) => (
+                        <div
+                          key={r.id}
+                          className="flex items-center justify-between py-2 text-xs"
+                        >
+                          <span className="text-ink-secondary">
+                            {formatShortDate(r.paid_on, lang)}
+                          </span>
+                          <span className="tabular-nums text-ink-muted">
+                            {t('members.principal')}: {formatINR(Number(r.principal_part))} ·{' '}
+                            {t('members.interest')}: {formatINR(Number(r.interest_part))}
+                          </span>
+                          <span className="font-bold tabular-nums text-ink-primary">
+                            {formatINR(Number(r.amount))}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        titleKey="members.deleteTitle"
+        messageKey="members.deleteMessage"
+        isBusy={deleteMutation.isPending}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
+    </div>
+  );
+}
+

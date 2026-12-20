@@ -1,0 +1,200 @@
+import type {
+  Attendance,
+  Group,
+  Loan,
+  LoanRepayment,
+  Meeting,
+  Member,
+  SavingsEntry,
+} from '../types/database';
+
+export const DEMO_GROUP_ID = '11111111-1111-4111-8111-111111111111';
+
+export const INITIAL_DEMO_GROUP: Group = {
+  id: DEMO_GROUP_ID,
+  name: 'மல்லிகை மகளிர் சுயஉதவி குழு (Malligai Women SHG)',
+  village: 'அலங்காநல்லூர் (Alanganallur)',
+  district: 'மதுரை (Madurai)',
+  default_saving: 500,
+  default_interest_pct: 12,
+};
+
+export const INITIAL_DEMO_MEMBERS: Member[] = [
+  {
+    id: '22222222-2222-4222-8222-000000000001',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'மீனாட்சி சுந்தரம்',
+    name_en: 'Meenakshi Sundaram',
+    phone: '9842100001',
+    joined_on: '2024-01-10',
+    status: 'active',
+    photo_url: null,
+    id_last4: '4128',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000002',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'செல்வி முருகன்',
+    name_en: 'Selvi Murugan',
+    phone: '9842100002',
+    joined_on: '2024-01-10',
+    status: 'active',
+    photo_url: null,
+    id_last4: '7391',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000003',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'கவிதா ரமேஷ்',
+    name_en: 'Kavitha Ramesh',
+    phone: '9842100003',
+    joined_on: '2024-01-15',
+    status: 'active',
+    photo_url: null,
+    id_last4: '5504',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000004',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'லட்சுமி கார்த்திக்',
+    name_en: 'Lakshmi Karthik',
+    phone: '9842100004',
+    joined_on: '2024-02-01',
+    status: 'active',
+    photo_url: null,
+    id_last4: '2867',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000005',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'பிரியதர்ஷினி பாலாஜி',
+    name_en: 'Priyadharshini Balaji',
+    phone: '9842100005',
+    joined_on: '2024-02-12',
+    status: 'active',
+    photo_url: null,
+    id_last4: '9043',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000006',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'அனிதா சரவணன்',
+    name_en: 'Anitha Saravanan',
+    phone: '9842100006',
+    joined_on: '2024-03-05',
+    status: 'active',
+    photo_url: null,
+    id_last4: '6175',
+  },
+  {
+    id: '22222222-2222-4222-8222-000000000007',
+    group_id: DEMO_GROUP_ID,
+    name_ta: 'ரேவதி பாண்டியன்',
+    name_en: 'Revathi Pandian',
+    phone: '9842100007',
+    joined_on: '2024-04-20',
+    status: 'active',
+    photo_url: null,
+    id_last4: '3482',
+  },
+];
+
+export const INITIAL_DEMO_MEETINGS: Meeting[] = [
+  {
+    id: '33333333-3333-4333-8333-000000000001',
+    group_id: DEMO_GROUP_ID,
+    meeting_date: '2026-10-10',
+    venue: 'ஊராட்சி மன்றக் கூடம் (Panchayat Hall)',
+    minutes: 'மாதாந்திர சேமிப்பு வசூலிக்கப்பட்டது. புதிய தையல் இயந்திரக் கடன் கோரிக்கை விவாதிக்கப்பட்டது.',
+  },
+  {
+    id: '33333333-3333-4333-8333-000000000002',
+    group_id: DEMO_GROUP_ID,
+    meeting_date: '2026-11-10',
+    venue: 'ஊராட்சி மன்றக் கூடம் (Panchayat Hall)',
+    minutes: 'செல்வி அவர்களுக்கு ₹20,000 உள் கடன் ஒப்புதல் அளிக்கப்பட்டது.',
+  },
+  {
+    id: '33333333-3333-4333-8333-000000000003',
+    group_id: DEMO_GROUP_ID,
+    meeting_date: '2026-12-10',
+    venue: 'மீனாட்சி இல்லம் (Meenakshi Residence)',
+    minutes: 'வங்கி இணைப்பு அறிக்கை தயார் செய்வது குறித்து தீர்மானம் நிறைவேற்றப்பட்டது.',
+  },
+];
+
+export const INITIAL_DEMO_ATTENDANCE: Attendance[] = [
+  { id: 'att-1', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000001', present: true },
+  { id: 'att-2', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000002', present: true },
+  { id: 'att-3', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000003', present: true },
+  { id: 'att-4', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000004', present: true },
+  { id: 'att-5', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000005', present: false },
+  { id: 'att-6', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000006', present: true },
+  { id: 'att-7', meeting_id: '33333333-3333-4333-8333-000000000001', member_id: '22222222-2222-4222-8222-000000000007', present: true },
+];
+
+export const INITIAL_DEMO_SAVINGS: SavingsEntry[] = [
+  { id: 'sav-1', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000001', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-2', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000002', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-3', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000003', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-4', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000004', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-5', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000006', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-6', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000007', meeting_id: '33333333-3333-4333-8333-000000000001', amount: 500, paid_on: '2026-10-10' },
+  { id: 'sav-7', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000001', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 500, paid_on: '2026-11-10' },
+  { id: 'sav-8', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000002', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 500, paid_on: '2026-11-10' },
+  { id: 'sav-9', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000003', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 500, paid_on: '2026-11-10' },
+  { id: 'sav-10', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000004', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 500, paid_on: '2026-11-10' },
+  { id: 'sav-11', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000005', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 1000, paid_on: '2026-11-10' },
+  { id: 'sav-12', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000007', meeting_id: '33333333-3333-4333-8333-000000000002', amount: 500, paid_on: '2026-11-10' },
+  { id: 'sav-13', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000001', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+  { id: 'sav-14', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000002', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+  { id: 'sav-15', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000003', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+  { id: 'sav-16', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000004', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+  { id: 'sav-17', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000005', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+  { id: 'sav-18', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000006', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 1000, paid_on: '2026-12-10' },
+  { id: 'sav-19', group_id: DEMO_GROUP_ID, member_id: '22222222-2222-4222-8222-000000000007', meeting_id: '33333333-3333-4333-8333-000000000003', amount: 500, paid_on: '2026-12-10' },
+];
+
+export const INITIAL_DEMO_LOANS: Loan[] = [
+  {
+    id: '44444444-4444-4444-8444-000000000001',
+    group_id: DEMO_GROUP_ID,
+    member_id: '22222222-2222-4222-8222-000000000002',
+    principal: 20000,
+    interest_pct: 12,
+    term_months: 10,
+    issued_on: '2026-09-10',
+    status: 'active',
+    purpose: 'தையல் இயந்திரம் (Sewing Machine)',
+  },
+  {
+    id: '44444444-4444-4444-8444-000000000002',
+    group_id: DEMO_GROUP_ID,
+    member_id: '22222222-2222-4222-8222-000000000003',
+    principal: 15000,
+    interest_pct: 12,
+    term_months: 6,
+    issued_on: '2026-12-10',
+    status: 'requested',
+    purpose: 'சிறு வணிகம் (Small Shop)',
+  },
+  {
+    id: '44444444-4444-4444-8444-000000000003',
+    group_id: DEMO_GROUP_ID,
+    member_id: '22222222-2222-4222-8222-000000000004',
+    principal: 10000,
+    interest_pct: 12,
+    term_months: 5,
+    issued_on: '2026-05-10',
+    status: 'closed',
+    purpose: 'கால்நடை வளர்ப்பு (Dairy Support)',
+  },
+];
+
+export const INITIAL_DEMO_REPAYMENTS: LoanRepayment[] = [
+  { id: '55555555-5555-4555-8555-000000000001', loan_id: '44444444-4444-4444-8444-000000000001', amount: 2200, principal_part: 2000, interest_part: 200, paid_on: '2026-10-10' },
+  { id: '55555555-5555-4555-8555-000000000002', loan_id: '44444444-4444-4444-8444-000000000001', amount: 2180, principal_part: 2000, interest_part: 180, paid_on: '2026-11-10' },
+  { id: '55555555-5555-4555-8555-000000000003', loan_id: '44444444-4444-4444-8444-000000000001', amount: 2160, principal_part: 2000, interest_part: 160, paid_on: '2026-12-10' },
+  { id: '55555555-5555-4555-8555-000000000004', loan_id: '44444444-4444-4444-8444-000000000003', amount: 10100, principal_part: 10000, interest_part: 100, paid_on: '2026-09-10' },
+];
+

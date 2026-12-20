@@ -1,0 +1,320 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { User } from '@supabase/supabase-js';
+import { INITIAL_DEMO_GROUP } from '../lib/demoData';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { Group, Profile, UserRole } from '../types/database';
+
+const DEMO_GROUP_KEY = 'shg_demo_group_v1';
+const DEMO_ROLE_KEY = 'shg_demo_role_v1';
+
+interface AuthContextValue {
+  user: User | null;
+  profile: Profile | null;
+  group: Group | null;
+  role: UserRole;
+  isAdmin: boolean;
+  isAuthenticated: boolean;
+  isDemoMode: boolean;
+  isLoading: boolean;
+  needsGroupSetup: boolean;
+  authEmail: string | null;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
+  signOut: () => Promise<void>;
+  createGroupAndAdminProfile: (input: {
+    name: string;
+    village: string;
+    district: string;
+    default_saving: number;
+    default_interest_pct: number;
+    full_name: string;
+  }) => Promise<{ error: string | null }>;
+  updateGroupSettings: (input: {
+    name: string;
+    village: string;
+    district: string;
+    default_saving: number;
+    default_interest_pct: number;
+  }) => Promise<{ error: string | null }>;
+  setDemoRole: (role: UserRole) => void;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function loadDemoGroup(): Group {
+  try {
+    const raw = window.localStorage.getItem(DEMO_GROUP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Group>;
+      if (parsed && typeof parsed.name === 'string') {
+        return { ...INITIAL_DEMO_GROUP, ...parsed };
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return INITIAL_DEMO_GROUP;
+}
+
+function loadDemoRole(): UserRole {
+  try {
+    const raw = window.localStorage.getItem(DEMO_ROLE_KEY);
+    if (raw === 'member' || raw === 'admin') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'admin';
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const isDemoMode = !isSupabaseConfigured || !supabase;
+
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [group, setGroup] = useState<Group | null>(() => (isDemoMode ? loadDemoGroup() : null));
+  const [demoRole, setDemoRoleState] = useState<UserRole>(() => loadDemoRole());
+  const [isLoading, setIsLoading] = useState<boolean>(!isDemoMode);
+
+  const loadUserProfileAndGroup = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    const { data: profileData, error: profileErr } = await supabase
+      .from('profiles')
+      .select('user_id, group_id, role, full_name, created_at, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (profileErr || !profileData) {
+      setProfile(null);
+      setGroup(null);
+      return;
+    }
+
+    const typedProfile = profileData as Profile;
+    setProfile(typedProfile);
+
+    const { data: groupData } = await supabase
+      .from('groups')
+      .select('id, name, village, district, default_saving, default_interest_pct, created_at, updated_at')
+      .eq('id', typedProfile.group_id)
+      .maybeSingle();
+
+    setGroup((groupData as Group | null) ?? null);
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    if (isDemoMode || !user) return;
+    setIsLoading(true);
+    try {
+      await loadUserProfileAndGroup(user.id);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isDemoMode, user, loadUserProfileAndGroup]);
+
+  useEffect(() => {
+    if (isDemoMode || !supabase) {
+      setIsLoading(false);
+      return;
+    }
+
+    let mounted = true;
+
+    void supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      const sessionUser = data.session?.user ?? null;
+      setUser(sessionUser);
+      if (sessionUser) {
+        await loadUserProfileAndGroup(sessionUser.id);
+      }
+      if (mounted) {
+        setIsLoading(false);
+      }
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        void loadUserProfileAndGroup(nextUser.id);
+      } else {
+        setProfile(null);
+        setGroup(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.subscription.unsubscribe();
+    };
+  }, [isDemoMode, loadUserProfileAndGroup]);
+
+  const setDemoRole = useCallback((nextRole: UserRole) => {
+    setDemoRoleState(nextRole);
+    try {
+      window.localStorage.setItem(DEMO_ROLE_KEY, nextRole);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<{ error: string | null }> => {
+      if (!supabase) return { error: 'login.supabaseNotConfigured' };
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) return { error: error.message };
+      return { error: null };
+    },
+    [],
+  );
+
+  const signUp = useCallback(
+    async (
+      email: string,
+      password: string,
+    ): Promise<{ error: string | null; needsConfirmation: boolean }> => {
+      if (!supabase) {
+        return { error: 'login.supabaseNotConfigured', needsConfirmation: false };
+      }
+      const { data, error } = await supabase.auth.signUp({ email, password });
+      if (error) return { error: error.message, needsConfirmation: false };
+      const needsConfirmation = !data.session;
+      return { error: null, needsConfirmation };
+    },
+    [],
+  );
+
+  const signOut = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+    setProfile(null);
+    setGroup(null);
+  }, []);
+
+  const createGroupAndAdminProfile = useCallback(
+    async (input: {
+      name: string;
+      village: string;
+      district: string;
+      default_saving: number;
+      default_interest_pct: number;
+      full_name: string;
+    }): Promise<{ error: string | null }> => {
+      if (!supabase || !user) return { error: 'login.supabaseNotConfigured' };
+      const { error } = await supabase.rpc('create_group_with_admin', {
+        p_name: input.name,
+        p_village: input.village,
+        p_district: input.district,
+        p_default_saving: input.default_saving,
+        p_default_interest_pct: input.default_interest_pct,
+        p_full_name: input.full_name,
+      });
+      if (error) return { error: error.message };
+      await loadUserProfileAndGroup(user.id);
+      return { error: null };
+    },
+    [user, loadUserProfileAndGroup],
+  );
+
+  const updateGroupSettings = useCallback(
+    async (input: {
+      name: string;
+      village: string;
+      district: string;
+      default_saving: number;
+      default_interest_pct: number;
+    }): Promise<{ error: string | null }> => {
+      if (isDemoMode) {
+        if (demoRole !== 'admin') {
+          return { error: 'settings.adminOnly' };
+        }
+        const next: Group = {
+          ...(group ?? INITIAL_DEMO_GROUP),
+          ...input,
+        };
+        setGroup(next);
+        try {
+          window.localStorage.setItem(DEMO_GROUP_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return { error: null };
+      }
+
+      if (!supabase || !profile) return { error: 'settings.adminOnly' };
+      const { data, error } = await supabase
+        .from('groups')
+        .update({
+          name: input.name,
+          village: input.village,
+          district: input.district,
+          default_saving: input.default_saving,
+          default_interest_pct: input.default_interest_pct,
+        })
+        .eq('id', profile.group_id)
+        .select('id, name, village, district, default_saving, default_interest_pct, created_at, updated_at')
+        .single();
+
+      if (error) return { error: error.message };
+      setGroup(data as Group);
+      return { error: null };
+    },
+    [isDemoMode, demoRole, group, profile],
+  );
+
+  const role: UserRole = isDemoMode ? demoRole : profile?.role ?? 'member';
+  const isAdmin = role === 'admin';
+  const isAuthenticated = isDemoMode ? true : Boolean(user);
+  const needsGroupSetup = !isDemoMode && Boolean(user) && !isLoading && !profile;
+  const authEmail = isDemoMode
+    ? demoRole === 'admin'
+      ? 'demo-treasurer@shg.local'
+      : 'demo-member@shg.local'
+    : user?.email ?? null;
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        group,
+        role,
+        isAdmin,
+        isAuthenticated,
+        isDemoMode,
+        isLoading,
+        needsGroupSetup,
+        authEmail,
+        signIn,
+        signUp,
+        signOut,
+        createGroupAndAdminProfile,
+        updateGroupSettings,
+        setDemoRole,
+        refreshProfile,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+  return ctx;
+}
+
