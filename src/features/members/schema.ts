@@ -17,6 +17,14 @@ export const memberFormSchema = z.object({
     .refine((val) => val === '' || /^[0-9]{4}$/.test(val), {
       message: 'validation.idLast4',
     }),
+  family_code: z.string().trim().max(20, 'validation.tooLarge'),
+  bulk_amount: z.coerce
+    .number()
+    .finite()
+    .min(0, 'validation.nonNegative')
+    .max(5_000_000, 'validation.tooLarge')
+    .optional(),
+  bulk_upto_month: z.string().trim().optional(),
 });
 
 export type MemberFormValues = z.infer<typeof memberFormSchema>;

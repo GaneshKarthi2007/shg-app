@@ -165,6 +165,7 @@ export interface SubmitMemberBillInput {
   paymentMode: PaymentMode;
   bankAccount: BankAccount | null;
   referenceNo: string;
+  status?: SettlementStatus;
   notes: string;
 }
 
@@ -244,7 +245,7 @@ export async function submitMemberBill(
         ? formatBankAccountLabel(input.bankAccount)
         : '',
     reference_no: input.paymentMode === 'non_cash' ? input.referenceNo.trim() : '',
-    status: 'settled' as SettlementStatus,
+    status: (input.status ?? 'pending') as SettlementStatus,
     notes: input.notes.trim(),
   };
 
@@ -268,6 +269,50 @@ export async function submitMemberBill(
   const current = loadLocal<BillingSettlement>(SETTLEMENTS_KEY);
   saveLocal(SETTLEMENTS_KEY, [localRecord, ...current]);
   return localRecord;
+}
+
+export async function settleBills(
+  ids: string[],
+  paymentMode: PaymentMode,
+  bankAccount: BankAccount | null,
+  referenceNo: string,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<void> {
+  if (ids.length === 0) return;
+  const updateFields = {
+    status: 'settled' as SettlementStatus,
+    payment_mode: paymentMode,
+    bank_account_id:
+      paymentMode === 'non_cash' && bankAccount && !bankAccount.id.startsWith('bank-')
+        ? bankAccount.id
+        : null,
+    bank_account_label:
+      paymentMode === 'non_cash' && bankAccount ? formatBankAccountLabel(bankAccount) : '',
+    reference_no: paymentMode === 'non_cash' ? referenceNo.trim() : '',
+  };
+
+  if (!isDemoMode && supabase && groupId) {
+    const remoteIds = ids.filter((id) => !id.startsWith('settle-'));
+    if (remoteIds.length > 0) {
+      const { error } = await supabase
+        .from('billing_settlements')
+        .update(updateFields)
+        .in('id', remoteIds)
+        .eq('group_id', groupId);
+      if (error) {
+        // Fallback to localStorage if migration 006 isn't applied yet
+        console.warn('Settlement update fallback:', error.message);
+      }
+    }
+  }
+
+  const idSet = new Set(ids);
+  const current = loadLocal<BillingSettlement>(SETTLEMENTS_KEY);
+  saveLocal(
+    SETTLEMENTS_KEY,
+    current.map((s) => (idSet.has(s.id) ? { ...s, ...updateFields } : s)),
+  );
 }
 
 export async function updateSettlementStatus(

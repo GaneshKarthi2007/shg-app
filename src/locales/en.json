@@ -68,7 +68,7 @@
     "totalSavings": "Total Savings",
     "loanBalance": "Loan Balance",
     "memberCount": "Members",
-    "nextMeeting": "Next Meeting",
+    "nextMeeting": "Next Auction (10th)",
     "noMeeting": "Not scheduled",
     "quickActions": "Quick Actions",
     "actionSavings": "Record Savings",
@@ -104,6 +104,15 @@
     "status": "Status",
     "idLast4": "ID Last 4 Digits (Optional)",
     "idLast4Privacy": "For privacy, never enter a full Aadhaar number.",
+    "familyCode": "Family Code (Multiple Chits)",
+    "familyCodeHint": "Use the same code for family members so one person can pay all chits together.",
+    "bulkTitle": "Bulk Opening Savings (Optional)",
+    "bulkAmount": "Bulk Entry Amount (₹)",
+    "bulkUptoMonth": "Upto Month & Year",
+    "bulkHelper": "Automatically splits by the chit monthly saving amount across 10th-of-month entries ending on the selected month.",
+    "bulkTooManyMonths": "Maximum 120 months can be generated in one bulk entry.",
+    "bulkInvalidHint": "Enter a valid amount and select Month & Year.",
+    "bulkJoinedAutoSet": "Joined date auto-set to",
     "call": "Call",
     "totalSaved": "Total Saved",
     "loanBalance": "Loan Balance",
@@ -255,7 +264,31 @@
     "connectedLabel": "Supabase configured",
     "notConnectedLabel": "Supabase not configured yet",
     "openLogin": "Open Login",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "ssoSection": "Device SSO / Quick Unlock",
+    "ssoDesc": "Enable biometric or trusted-device unlock on this phone. (Full login is still required after every app update.)",
+    "ssoEnableBtn": "Enable Device SSO",
+    "ssoDisableBtn": "Disable Device SSO",
+    "ssoBiometricEnabled": "Biometric Device SSO enabled.",
+    "ssoDeviceEnabled": "Trusted Device SSO enabled.",
+    "ssoDisabled": "Device SSO disabled.",
+    "on": "On",
+    "off": "Off"
+  },
+  "password": {
+    "title": "Change Password",
+    "whatsappHint": "Password changes require a secret 6-digit approval code sent via WhatsApp to +91 7092706484.",
+    "sendWhatsAppBtn": "Send Approval Code on WhatsApp (+91 7092706484)",
+    "codeGeneratedNote": "6-digit secret code generated (valid 10 min). Tap Send in WhatsApp, then enter the approved code below.",
+    "otpPlaceholder": "6-digit secret approval code",
+    "newPassword": "New password (min 6 characters)",
+    "confirmPassword": "Confirm new password",
+    "updateBtn": "Update Password",
+    "requestCodeFirst": "Request the WhatsApp approval code first.",
+    "invalidCode": "Secret approval code does not match.",
+    "mismatch": "New passwords do not match.",
+    "changedSuccess": "Password updated successfully!",
+    "changedDemo": "Approval flow verified in Demo mode."
   },
   "login": {
     "title": "Sign In",
@@ -285,7 +318,10 @@
     "goHome": "Go to Home",
     "updatedTitle": "App updated",
     "updatedDesc": "For security, please sign in again after every app update.",
-    "secureNote": "Secured group register"
+    "secureNote": "Secured group register",
+    "deviceSsoBtn": "Unlock with Device SSO",
+    "ssoFailed": "Device SSO verification failed.",
+    "ssoNeedsPassword": "Device session expired. Please sign in with email and password."
   },
   "billing": {
     "title": "Member Billing",
@@ -313,7 +349,10 @@
     "notes": "Notes (Optional)",
     "notesPlaceholder": "Monthly collection",
     "submitAndSettle": "Bill & Go to Settlements",
-    "adminOnly": "Only Admin (Treasurer) can create bills."
+    "adminOnly": "Only Admin (Treasurer) can create bills.",
+    "familyCodeLabel": "Family Code",
+    "payAllFamily": "Pay All Family Chits",
+    "familyAllOn": "All Family Chits Selected"
   },
   "settlements": {
     "title": "Settlements",
@@ -326,7 +365,11 @@
     "billedBanner": "Member bill recorded and settled!",
     "empty": "No settlement receipts yet",
     "deleteTitle": "Delete this receipt?",
-    "deleteMessage": "This settlement receipt will be removed. Continue?"
+    "deleteMessage": "This settlement receipt will be removed. Continue?",
+    "settleAllBtn": "Settle All Pending",
+    "settleOneBtn": "Settle Bill",
+    "settleModalTitle": "Settle to Account",
+    "confirmSettle": "Confirm Settlement"
   },
   "bank": {
     "title": "Bank Accounts",

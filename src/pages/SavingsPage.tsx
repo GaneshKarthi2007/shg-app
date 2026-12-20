@@ -2,11 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Check, CheckCircle2, Info, Lock, Save } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BilingualText } from '../components/ui/BilingualText';
+import { IndianDateInput } from '../components/ui/IndianDateInput';
 import { Card, EmptyState, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import { useSync } from '../contexts/SyncContext';
 import { useSaveMeetingSavings, useSavingsSheet } from '../features/savings/hooks';
-import { formatINR, formatShortDate } from '../lib/format';
+import {
+  formatINR,
+  formatShortDate,
+  getNextAuctionDate,
+  getRecentAuctionDates,
+} from '../lib/format';
 import { enqueueSavingsWrite } from '../lib/offlineQueue';
 
 interface RowDraft {
@@ -22,8 +28,8 @@ export function SavingsPage() {
   const isTamil = i18n.language !== 'en';
   const lang = isTamil ? 'ta' : 'en';
 
-  const today = new Date().toISOString().slice(0, 10);
-  const [selectedDate, setSelectedDate] = useState<string>(today);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getNextAuctionDate());
+  const auctionDates = useMemo(() => getRecentAuctionDates(4), []);
   const [venue, setVenue] = useState<string>('');
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [feedback, setFeedback] = useState<'saved' | 'queued' | 'error' | null>(null);
@@ -189,7 +195,7 @@ export function SavingsPage() {
 
       {/* Meeting date picker & recent dates */}
       <Card className="space-y-3">
-        <label className="block space-y-1.5">
+        <div className="block space-y-1.5">
           <div className="flex items-center gap-1.5 text-brand">
             <CalendarDays className="h-4 w-4" aria-hidden="true" />
             <BilingualText
@@ -197,15 +203,16 @@ export function SavingsPage() {
               primaryClassName="text-sm font-bold text-ink-primary"
             />
           </div>
-          <input
-            type="date"
+          <IndianDateInput
             value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="min-h-[48px] w-full rounded-xl border border-surface-border bg-white px-3.5 text-sm font-semibold text-ink-primary"
+            snapToTenth
+            onChange={(next) => {
+              if (next) setSelectedDate(next);
+            }}
           />
-        </label>
+        </div>
 
-        {sheet && sheet.meetings.length > 0 && (
+        {sheet && (
           <div className="space-y-1.5">
             <BilingualText
               i18nKey="savings.recentMeetings"
@@ -213,23 +220,31 @@ export function SavingsPage() {
               secondaryClassName="text-[10px]"
             />
             <div className="flex gap-2 overflow-x-auto pb-0.5">
-              {sheet.meetings.slice(0, 6).map((m) => {
-                const active = m.meeting_date === selectedDate;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedDate(m.meeting_date)}
-                    className={`min-h-[40px] shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-brand bg-brand text-white'
-                        : 'border-surface-border bg-surface-muted text-ink-primary'
-                    }`}
-                  >
-                    {formatShortDate(m.meeting_date, lang)}
-                  </button>
-                );
-              })}
+              {Array.from(
+                new Set([
+                  ...auctionDates,
+                  ...sheet.meetings.slice(0, 4).map((m) => m.meeting_date),
+                ]),
+              )
+                .sort((a, b) => b.localeCompare(a))
+                .slice(0, 6)
+                .map((dateStr) => {
+                  const active = dateStr === selectedDate;
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      onClick={() => setSelectedDate(dateStr)}
+                      className={`min-h-[40px] shrink-0 rounded-full border px-3 text-xs font-semibold tabular-nums transition-colors ${
+                        active
+                          ? 'border-brand bg-brand text-white'
+                          : 'border-surface-border bg-surface-muted text-ink-primary'
+                      }`}
+                    >
+                      {formatShortDate(dateStr, lang)}
+                    </button>
+                  );
+                })}
             </div>
           </div>
         )}

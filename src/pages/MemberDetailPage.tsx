@@ -110,6 +110,11 @@ export function MemberDetailPage() {
           <span className="inline-flex min-h-[40px] items-center rounded-xl bg-surface-muted px-3 py-1.5 font-medium">
             {t('members.joinedOn')}: {formatShortDate(member.joined_on, lang)}
           </span>
+          {member.family_code && (
+            <span className="inline-flex min-h-[40px] items-center rounded-xl bg-brand-light px-3 py-1.5 font-bold tracking-wide text-brand-dark">
+              {t('members.familyCode')}: {member.family_code}
+            </span>
+          )}
           {member.id_last4 && (
             <span className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-surface-muted px-3 py-1.5 font-medium tabular-nums">
               <Shield className="h-3.5 w-3.5" aria-hidden="true" />

@@ -5,6 +5,7 @@ import { useForm, type Resolver } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
+import { IndianDateInput } from '../components/ui/IndianDateInput';
 import { Card, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import { useCreateLoan } from '../features/loans/hooks';
@@ -161,17 +162,18 @@ export function LoanFormPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1">
+            <div className="block space-y-1">
               <BilingualText
                 i18nKey="loans.issuedOn"
                 primaryClassName="text-xs font-semibold text-ink-primary"
               />
-              <input
-                type="date"
-                {...form.register('issued_on')}
-                className="min-h-[48px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm text-ink-primary"
+              <IndianDateInput
+                value={form.watch('issued_on')}
+                onChange={(next) => {
+                  if (next) form.setValue('issued_on', next, { shouldValidate: true });
+                }}
               />
-            </label>
+            </div>
             <div className="space-y-1">
               <BilingualText
                 i18nKey="loans.status"

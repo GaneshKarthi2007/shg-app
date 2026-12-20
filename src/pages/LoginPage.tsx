@@ -4,12 +4,12 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Fingerprint,
   Lock,
   LogIn,
   Mail,
   ShieldCheck,
   Sparkles,
-  UserCheck,
   UserPlus,
 } from 'lucide-react';
 import { useForm, type Resolver } from 'react-hook-form';
@@ -18,6 +18,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
 import { Card } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
+import { isDeviceSsoEnabled, verifyDeviceSso } from '../lib/deviceSso';
 import {
   createGroupSchema,
   loginSchema,
@@ -49,6 +50,27 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const deviceSsoReady = isDeviceSsoEnabled() && !versionUpdateRelogin;
+
+  const handleDeviceSsoUnlock = async () => {
+    setSubmitError(null);
+    const ok = await verifyDeviceSso();
+    if (!ok) {
+      setSubmitError(t('login.ssoFailed'));
+      return;
+    }
+    if (isDemoMode) {
+      demoLogin('admin');
+      navigate('/');
+      return;
+    }
+    // Note: Supabase persists device session securely; if no session remains, ask for password
+    if (user) {
+      navigate('/');
+    } else {
+      setSubmitError(t('login.ssoNeedsPassword'));
+    }
+  };
 
   const authForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema) as Resolver<LoginFormValues>,
@@ -191,21 +213,16 @@ export function LoginPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  demoLogin('member');
-                  navigate('/');
-                }}
-                className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-2xl border border-brand-border bg-brand-light px-4 text-sm font-bold text-brand-dark active:opacity-85"
-              >
-                <UserCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <BilingualText
-                  i18nKey="login.previewMember"
-                  primaryClassName="text-brand-dark"
-                  compact
-                />
-              </button>
+              {deviceSsoReady && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeviceSsoUnlock()}
+                  className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-border bg-brand-light px-4 text-sm font-bold text-brand-dark"
+                >
+                  <Fingerprint className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>{t('login.deviceSsoBtn')}</span>
+                </button>
+              )}
             </div>
           </Card>
         ) : needsGroupSetup ? (
@@ -455,6 +472,17 @@ export function LoginPage() {
                 />
                 {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
               </button>
+
+              {deviceSsoReady && mode === 'signin' && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeviceSsoUnlock()}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-brand-border bg-brand-light px-4 text-sm font-bold text-brand-dark"
+                >
+                  <Fingerprint className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>{t('login.deviceSsoBtn')}</span>
+                </button>
+              )}
             </form>
           </Card>
         )}

@@ -106,7 +106,7 @@ export async function fetchMembersWithSummary(
     const [membersRes, savingsRes, loansRes] = await Promise.all([
       supabase
         .from('members')
-        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+        .select('*')
         .eq('group_id', groupId)
         .order('name_en', { ascending: true }),
       supabase
@@ -205,7 +205,7 @@ export async function fetchMemberPassbook(
       await Promise.all([
         supabase
           .from('members')
-          .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+          .select('*')
           .eq('id', memberId)
           .eq('group_id', groupId)
           .maybeSingle(),
@@ -311,6 +311,7 @@ export async function createMember(
     joined_on: values.joined_on,
     status: values.status,
     id_last4: values.id_last4.trim() === '' ? null : values.id_last4.trim(),
+    family_code: values.family_code.trim().toUpperCase(),
   };
 
   if (isDemoMode) {
@@ -335,10 +336,24 @@ export async function createMember(
       group_id: groupId,
       ...payload,
     })
-    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, family_code, created_at, updated_at')
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Graceful fallback if migration 007 hasn't added family_code column yet
+    if (error.message.includes('family_code')) {
+      const { family_code: _unused, ...fallbackPayload } = payload;
+      void _unused;
+      const retry = await supabase
+        .from('members')
+        .insert({ group_id: groupId, ...fallbackPayload })
+        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+        .single();
+      if (retry.error) throw new Error(retry.error.message);
+      return { ...(retry.data as Member), family_code: payload.family_code };
+    }
+    throw new Error(error.message);
+  }
   return data as Member;
 }
 
@@ -355,6 +370,7 @@ export async function updateMember(
     joined_on: values.joined_on,
     status: values.status,
     id_last4: values.id_last4.trim() === '' ? null : values.id_last4.trim(),
+    family_code: values.family_code.trim().toUpperCase(),
   };
 
   if (isDemoMode) {
@@ -377,10 +393,25 @@ export async function updateMember(
     .update(payload)
     .eq('id', memberId)
     .eq('group_id', groupId)
-    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, family_code, created_at, updated_at')
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.message.includes('family_code')) {
+      const { family_code: _unused, ...fallbackPayload } = payload;
+      void _unused;
+      const retry = await supabase
+        .from('members')
+        .update(fallbackPayload)
+        .eq('id', memberId)
+        .eq('group_id', groupId)
+        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+        .single();
+      if (retry.error) throw new Error(retry.error.message);
+      return { ...(retry.data as Member), family_code: payload.family_code };
+    }
+    throw new Error(error.message);
+  }
   return data as Member;
 }
 

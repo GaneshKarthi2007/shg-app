@@ -1,4 +1,5 @@
-import { localizeMixedText } from '../../lib/format';
+import { saveExportFile } from '../../lib/fileDownload';
+import { formatShortDate, localizeMixedText } from '../../lib/format';
 import { computeLoanBalance } from '../../lib/interest';
 import type { Group } from '../../types/database';
 import type { GroupReportDataset } from './api';
@@ -28,7 +29,14 @@ function safeFileSlug(value: string): string {
 
 function periodLabel(filter: ReportFilter): string {
   if (!filter.fromDate && !filter.toDate) return 'All Time';
-  return `${filter.fromDate || 'Start'} to ${filter.toDate || 'Today'}`;
+  return `${filter.fromDate ? formatShortDate(filter.fromDate, 'en') : 'Start'} to ${
+    filter.toDate ? formatShortDate(filter.toDate, 'en') : 'Today'
+  }`;
+}
+
+async function savePdfDoc(doc: { output: (type: 'arraybuffer') => ArrayBuffer }, filename: string) {
+  const bytes = new Uint8Array(doc.output('arraybuffer'));
+  await saveExportFile(bytes, filename, 'application/pdf');
 }
 
 async function createPdfDoc(title: string, group: Group | null, subtitle: string) {
@@ -57,7 +65,7 @@ async function createPdfDoc(title: string, group: Group | null, subtitle: string
   doc.text(subtitle, 40, 96);
   doc.setTextColor(82, 96, 89);
   doc.setFontSize(8.5);
-  doc.text(`Generated: ${new Date().toISOString().slice(0, 10)}`, 40, 111);
+  doc.text(`Generated: ${formatShortDate(new Date().toISOString().slice(0, 10), 'en')}`, 40, 111);
 
   return { doc, autoTable };
 }
@@ -75,7 +83,12 @@ async function downloadWorkbook(
         : XLSX.utils.aoa_to_sheet([['No data for selected period']]);
     XLSX.utils.book_append_sheet(wb, ws, sheet.name.slice(0, 31));
   }
-  XLSX.writeFile(wb, filename);
+  const outBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  await saveExportFile(
+    new Uint8Array(outBuffer),
+    filename,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -141,7 +154,7 @@ export async function exportMemberPassbookPDF(
     styles: { fontSize: 9 },
   });
 
-  doc.save(`passbook-${safeFileSlug(member.name_en)}.pdf`);
+  await savePdfDoc(doc, `passbook-${safeFileSlug(member.name_en)}.pdf`);
 }
 
 export async function exportMemberPassbookExcel(
@@ -275,7 +288,7 @@ export async function exportMonthlyStatementPDF(
     styles: { fontSize: 8.5 },
   });
 
-  doc.save(`monthly-statement-${filter.fromDate || 'all'}.pdf`);
+  await savePdfDoc(doc, `monthly-statement-${filter.fromDate || 'all'}.pdf`);
 }
 
 export async function exportMonthlyStatementExcel(
@@ -373,7 +386,7 @@ export async function exportLoanRegisterPDF(
     styles: { fontSize: 8 },
   });
 
-  doc.save(`loan-register-${filter.fromDate || 'all'}.pdf`);
+  await savePdfDoc(doc, `loan-register-${filter.fromDate || 'all'}.pdf`);
 }
 
 export async function exportLoanRegisterExcel(
@@ -496,7 +509,7 @@ export async function exportBankLinkagePDF(
     styles: { fontSize: 8 },
   });
 
-  doc.save(`bank-linkage-${safeFileSlug(localizeMixedText(group?.name, 'en', 'shg'))}.pdf`);
+  await savePdfDoc(doc, `bank-linkage-${safeFileSlug(localizeMixedText(group?.name, 'en', 'shg'))}.pdf`);
 }
 
 export async function exportBankLinkageExcel(

@@ -16,19 +16,64 @@ const inrPreciseFormatter = new Intl.NumberFormat('en-IN', {
  */
 export function formatINR(amount: number, showDecimals = false): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return showDecimals ? inrPreciseFormatter.format(safe) : inrFormatter.format(Math.round(safe));
+  return showDecimals
+    ? inrPreciseFormatter.format(safe)
+    : inrFormatter.format(Math.round(safe));
 }
 
-export function formatShortDate(isoDate: string, lang: 'ta' | 'en' = 'ta'): string {
+/**
+ * Formats any ISO date string (YYYY-MM-DD or timestamp) strictly as dd/mm/yyyy.
+ */
+export function formatShortDate(isoDate: string, _lang: 'ta' | 'en' = 'ta'): string {
+  void _lang;
+  if (!isoDate) return '';
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) {
     return isoDate;
   }
-  return new Intl.DateTimeFormat(lang === 'ta' ? 'ta-IN' : 'en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/**
+ * Returns the next monthly auction date (always the 10th of every month).
+ * Returns YYYY-MM-DD format so it works directly with <input type="date">.
+ */
+export function getNextAuctionDate(reference: Date = new Date()): string {
+  const year = reference.getFullYear();
+  const month = reference.getMonth();
+  const day = reference.getDate();
+
+  const target =
+    day <= 10 ? new Date(year, month, 10) : new Date(year, month + 1, 10);
+
+  const yyyy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Returns recent 10th-of-month auction dates (newest first) for quick selection.
+ */
+export function getRecentAuctionDates(count = 4, reference: Date = new Date()): string[] {
+  const dates: string[] = [];
+  const baseYear = reference.getFullYear();
+  const baseMonth = reference.getMonth() + (reference.getDate() >= 10 ? 0 : -1);
+
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(baseYear, baseMonth - i, 10);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    dates.push(`${yyyy}-${mm}-10`);
+  }
+  return dates;
 }
 
 const TAMIL_CHAR_RE = /[\u0B80-\u0BFF]/;
@@ -73,4 +118,3 @@ export function localizeMixedText(
 
   return trimmed;
 }
-

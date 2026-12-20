@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Inbox, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Inbox, RefreshCw } from 'lucide-react';
 import { BilingualText } from './BilingualText';
+import { ShgLoader } from './ShgLoader';
 
 export function Card({
   children,
@@ -20,12 +21,8 @@ export function Card({
 
 export function LoadingState({ messageKey = 'common.loading' }: { messageKey?: string }) {
   return (
-    <Card className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-      <Loader2 className="h-7 w-7 animate-spin text-brand" aria-hidden="true" />
-      <BilingualText
-        i18nKey={messageKey}
-        primaryClassName="text-sm font-medium text-ink-primary"
-      />
+    <Card className="rounded-3xl py-2">
+      <ShgLoader messageKey={messageKey} />
     </Card>
   );
 }

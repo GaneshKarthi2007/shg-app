@@ -7,10 +7,12 @@ import {
   deleteSettlement,
   fetchBankAccounts,
   fetchSettlements,
+  settleBills,
   submitMemberBill,
   updateSettlementStatus,
   type SubmitMemberBillInput,
 } from './api';
+import type { BankAccount, PaymentMode } from '../../types/database';
 
 export function useBankAccounts() {
   const { group, isDemoMode, isLoading: authLoading } = useAuth();
@@ -79,6 +81,31 @@ export function useSubmitMemberBill() {
       void queryClient.invalidateQueries({ queryKey: ['members'] });
       void queryClient.invalidateQueries({ queryKey: ['member-passbook'] });
       void queryClient.invalidateQueries({ queryKey: ['group-dataset'] });
+    },
+  });
+}
+
+export function useSettleBills() {
+  const queryClient = useQueryClient();
+  const { group, isDemoMode } = useAuth();
+
+  return useMutation({
+    mutationFn: (input: {
+      ids: string[];
+      paymentMode: PaymentMode;
+      bankAccount: BankAccount | null;
+      referenceNo: string;
+    }) =>
+      settleBills(
+        input.ids,
+        input.paymentMode,
+        input.bankAccount,
+        input.referenceNo,
+        group?.id ?? null,
+        isDemoMode,
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['settlements'] });
     },
   });
 }

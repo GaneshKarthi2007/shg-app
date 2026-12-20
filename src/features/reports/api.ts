@@ -5,6 +5,7 @@ import {
   INITIAL_DEMO_REPAYMENTS,
   INITIAL_DEMO_SAVINGS,
 } from '../../lib/demoData';
+import { getNextAuctionDate } from '../../lib/format';
 import { computeLoanBalance } from '../../lib/interest';
 import { supabase } from '../../lib/supabase';
 import type {
@@ -52,13 +53,6 @@ function loadDemoList<T>(key: string, fallback: T[]): T[] {
     // Ignore storage read errors
   }
   return fallback;
-}
-
-function addOneMonth(isoDate: string): string {
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) return isoDate;
-  date.setMonth(date.getMonth() + 1);
-  return date.toISOString().slice(0, 10);
 }
 
 export async function fetchGroupDataset(
@@ -171,12 +165,8 @@ export async function fetchGroupDataset(
     b.meeting_date.localeCompare(a.meeting_date),
   );
   const latestMeetingDate = sortedMeetings[0]?.meeting_date ?? null;
-  const today = new Date().toISOString().slice(0, 10);
-  const nextMeetingDate = latestMeetingDate
-    ? latestMeetingDate >= today
-      ? latestMeetingDate
-      : addOneMonth(latestMeetingDate)
-    : null;
+  // Every month auction date is the 10th
+  const nextMeetingDate = getNextAuctionDate();
 
   const activity: ActivityItem[] = [];
 

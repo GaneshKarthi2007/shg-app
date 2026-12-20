@@ -301,28 +301,18 @@ export function LoansPage() {
                   )}
 
                   {isAdmin && loan.status === 'requested' && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={approveMutation.isPending}
-                        onClick={() => void handleApprove(loan.id)}
-                        className="inline-flex min-h-[46px] flex-1 items-center justify-center rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white active:bg-brand-dark disabled:opacity-60"
-                      >
-                        <BilingualText
-                          i18nKey="loans.approve"
-                          secondaryClassName="text-white/90"
-                          compact
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTargetId(loan.id)}
-                        aria-label={t('common.delete')}
-                        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-status-danger/30 bg-status-dangerBg text-status-danger"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={approveMutation.isPending}
+                      onClick={() => void handleApprove(loan.id)}
+                      className="inline-flex min-h-[46px] flex-1 items-center justify-center rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white active:bg-brand-dark disabled:opacity-60"
+                    >
+                      <BilingualText
+                        i18nKey="loans.approve"
+                        secondaryClassName="text-white/90"
+                        compact
+                      />
+                    </button>
                   )}
 
                   {loan.repayments.length > 0 && (
@@ -337,6 +327,17 @@ export function LoansPage() {
                       ) : (
                         <ChevronDown className="h-4 w-4" aria-hidden="true" />
                       )}
+                    </button>
+                  )}
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetId(loan.id)}
+                      aria-label={t('common.delete')}
+                      className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-status-danger/30 bg-status-dangerBg text-status-danger"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>

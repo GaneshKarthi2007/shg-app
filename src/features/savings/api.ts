@@ -6,6 +6,7 @@ import {
 } from '../../lib/demoData';
 import { supabase } from '../../lib/supabase';
 import type { Meeting, Member, SavingsEntry } from '../../types/database';
+import type { BulkSavingsRow } from './bulkLogic';
 import { upsertSavingsEntries, type SavingsInputRow } from './upsertLogic';
 
 const DEMO_MEETINGS_KEY = 'shg_demo_meetings_v1';
@@ -246,5 +247,107 @@ export async function saveMeetingSavings(
     removedCount: unpaidIds.length,
     meetingTotal: Math.round(meetingTotal * 100) / 100,
   };
+}
+
+/**
+ * Inserts/updates multiple monthly savings entries for a single member
+ * (used when creating an existing member with a bulk opening savings amount).
+ */
+export async function saveBulkMemberSavings(
+  memberId: string,
+  rows: BulkSavingsRow[],
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+
+  if (isDemoMode) {
+    const effectiveGroupId = groupId ?? DEMO_GROUP_ID;
+    let meetings = loadDemoList(DEMO_MEETINGS_KEY, INITIAL_DEMO_MEETINGS);
+    let savings = loadDemoList(DEMO_SAVINGS_KEY, INITIAL_DEMO_SAVINGS);
+
+    for (const row of rows) {
+      let meeting = meetings.find((m) => m.meeting_date === row.meetingDate);
+      if (!meeting) {
+        meeting = {
+          id: `demo-meeting-${row.meetingDate}`,
+          group_id: effectiveGroupId,
+          meeting_date: row.meetingDate,
+          venue: '',
+          minutes: '',
+        };
+        meetings = [meeting, ...meetings];
+      }
+
+      const result = upsertSavingsEntries(
+        savings,
+        effectiveGroupId,
+        meeting.id,
+        row.meetingDate,
+        [{ memberId, paid: true, amount: row.amount }],
+      );
+      savings = result.entries;
+    }
+
+    saveDemoList(DEMO_MEETINGS_KEY, meetings);
+    saveDemoList(DEMO_SAVINGS_KEY, savings);
+    return rows.length;
+  }
+
+  if (!supabase || !groupId) {
+    throw new Error('Not connected to a group');
+  }
+
+  // Fetch existing meetings for the target dates in one query
+  const targetDates = rows.map((r) => r.meetingDate);
+  const { data: existingMeetings, error: meetErr } = await supabase
+    .from('meetings')
+    .select('id, meeting_date')
+    .eq('group_id', groupId)
+    .in('meeting_date', targetDates);
+
+  if (meetErr) throw new Error(meetErr.message);
+
+  const meetingIdByDate = new Map<string, string>();
+  for (const m of existingMeetings ?? []) {
+    if (!meetingIdByDate.has(m.meeting_date as string)) {
+      meetingIdByDate.set(m.meeting_date as string, m.id as string);
+    }
+  }
+
+  const missingDates = targetDates.filter((d) => !meetingIdByDate.has(d));
+  if (missingDates.length > 0) {
+    const { data: createdMeetings, error: createErr } = await supabase
+      .from('meetings')
+      .insert(
+        missingDates.map((d) => ({
+          group_id: groupId,
+          meeting_date: d,
+          venue: '',
+          minutes: '',
+        })),
+      )
+      .select('id, meeting_date');
+
+    if (createErr) throw new Error(createErr.message);
+    for (const m of createdMeetings ?? []) {
+      meetingIdByDate.set(m.meeting_date as string, m.id as string);
+    }
+  }
+
+  const upsertPayload = rows.map((row) => ({
+    group_id: groupId,
+    member_id: memberId,
+    meeting_id: meetingIdByDate.get(row.meetingDate) as string,
+    amount: Math.round(row.amount * 100) / 100,
+    paid_on: row.meetingDate,
+  }));
+
+  const { error: upsertErr } = await supabase
+    .from('savings')
+    .upsert(upsertPayload, { onConflict: 'meeting_id,member_id' });
+
+  if (upsertErr) throw new Error(upsertErr.message);
+  return rows.length;
 }
 

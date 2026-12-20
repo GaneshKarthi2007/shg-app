@@ -1,7 +1,7 @@
 {
-  "version": "1.0.2",
-  "versionCode": 3,
+  "version": "1.0.3",
+  "versionCode": 4,
   "releasedAt": "2026-12-20",
-  "releaseNotes": "New login & home UI, sidebar, forced login on update, billing auto-split, cash/non-cash settlements, and bank accounts",
+  "releaseNotes": "Bulk opening savings, auto joined date (10th), dd/mm/yyyy date inputs, family code multi-chit billing, batch settlements, native PDF/Excel downloads, styled dropdowns, loan delete, SHG loader, device SSO, and WhatsApp password approval",
   "apkUrl": ""
 }

@@ -32,6 +32,7 @@ export interface Member {
   status: MemberStatus;
   photo_url: string | null;
   id_last4: string | null;
+  family_code?: string;
   created_at?: string;
   updated_at?: string;
 }

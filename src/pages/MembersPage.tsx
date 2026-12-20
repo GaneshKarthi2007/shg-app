@@ -42,7 +42,8 @@ export function MembersPage() {
       return (
         m.name_ta.toLowerCase().includes(q) ||
         m.name_en.toLowerCase().includes(q) ||
-        m.phone.toLowerCase().includes(q)
+        m.phone.toLowerCase().includes(q) ||
+        (m.family_code ?? '').toLowerCase().includes(q)
       );
     });
   }, [members, query, filter]);
@@ -217,6 +218,12 @@ export function MembersPage() {
                           ? t('members.statusActive')
                           : t('members.statusInactive')}
                       </span>
+
+                      {member.family_code && (
+                        <span className="rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold tracking-wide text-brand-dark">
+                          {member.family_code}
+                        </span>
+                      )}
 
                       {member.hasLoanDue && (
                         <span className="rounded-full bg-status-warnBg px-2 py-0.5 text-[10px] font-semibold text-status-warn tabular-nums">

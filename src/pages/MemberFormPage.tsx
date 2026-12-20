@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
@@ -11,12 +12,15 @@ import {
   useUpdateMember,
 } from '../features/members/hooks';
 import type { MemberFormValues } from '../features/members/schema';
+import { saveBulkMemberSavings } from '../features/savings/api';
+import { buildBulkSavingsSchedule } from '../features/savings/bulkLogic';
 
 export function MemberFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const queryClient = useQueryClient();
+  const { group, isAdmin, isDemoMode } = useAuth();
 
   const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(
     isEdit ? id : undefined,
@@ -60,6 +64,8 @@ export function MemberFormPage() {
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  const currentYearMonth = today.slice(0, 7);
+  const defaultJoinedDate = `${currentYearMonth}-10`;
   const defaultValues: MemberFormValues = isEdit && passbook
     ? {
         name_ta: passbook.member.name_ta,
@@ -68,14 +74,20 @@ export function MemberFormPage() {
         joined_on: passbook.member.joined_on,
         status: passbook.member.status,
         id_last4: passbook.member.id_last4 ?? '',
+        family_code: passbook.member.family_code ?? '',
+        bulk_amount: 0,
+        bulk_upto_month: currentYearMonth,
       }
     : {
         name_ta: '',
         name_en: '',
         phone: '',
-        joined_on: today,
+        joined_on: defaultJoinedDate,
         status: 'active',
         id_last4: '',
+        family_code: '',
+        bulk_amount: 0,
+        bulk_upto_month: currentYearMonth,
       };
 
   const handleSubmit = async (values: MemberFormValues) => {
@@ -86,6 +98,27 @@ export function MemberFormPage() {
         navigate(`/members/${id}`);
       } else {
         const created = await createMutation.mutateAsync(values);
+        const bulkAmount = Number(values.bulk_amount) || 0;
+        const uptoMonth = values.bulk_upto_month || currentYearMonth;
+        if (bulkAmount > 0) {
+          const schedule = buildBulkSavingsSchedule(
+            bulkAmount,
+            group?.default_saving ?? 500,
+            uptoMonth,
+          );
+          if (schedule.rows.length > 0) {
+            await saveBulkMemberSavings(
+              created.id,
+              schedule.rows,
+              group?.id ?? null,
+              isDemoMode,
+            );
+            void queryClient.invalidateQueries({ queryKey: ['savings-sheet'] });
+            void queryClient.invalidateQueries({ queryKey: ['members'] });
+            void queryClient.invalidateQueries({ queryKey: ['member-passbook'] });
+            void queryClient.invalidateQueries({ queryKey: ['group-dataset'] });
+          }
+        }
         navigate(`/members/${created.id}`);
       }
     } catch (err) {
@@ -104,6 +137,7 @@ export function MemberFormPage() {
 
       <MemberForm
         defaultValues={defaultValues}
+        isEdit={isEdit}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         errorMessage={errorMessage}
         onSubmit={handleSubmit}

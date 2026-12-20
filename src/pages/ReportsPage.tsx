@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BilingualText } from '../components/ui/BilingualText';
+import { IndianDateInput } from '../components/ui/IndianDateInput';
 import { Card, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -173,32 +174,28 @@ export function ReportsPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="block space-y-1">
+          <div className="block space-y-1">
             <BilingualText
               i18nKey="reports.fromDate"
               primaryClassName="text-xs font-semibold text-ink-secondary"
               secondaryClassName="text-[10px]"
             />
-            <input
-              type="date"
+            <IndianDateInput
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-2.5 text-sm text-ink-primary"
+              onChange={(next) => setFromDate(next)}
             />
-          </label>
-          <label className="block space-y-1">
+          </div>
+          <div className="block space-y-1">
             <BilingualText
               i18nKey="reports.toDate"
               primaryClassName="text-xs font-semibold text-ink-secondary"
               secondaryClassName="text-[10px]"
             />
-            <input
-              type="date"
+            <IndianDateInput
               value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-2.5 text-sm text-ink-primary"
+              onChange={(next) => setToDate(next)}
             />
-          </label>
+          </div>
         </div>
 
         <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-ink-secondary">

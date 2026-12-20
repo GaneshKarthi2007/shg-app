@@ -1,12 +1,19 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Save, ShieldAlert } from 'lucide-react';
+import { Save, ShieldAlert, Wallet } from 'lucide-react';
 import { useForm, type Resolver } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { BilingualText } from '../../components/ui/BilingualText';
+import { IndianDateInput } from '../../components/ui/IndianDateInput';
 import { Card } from '../../components/ui/States';
+import { useAuth } from '../../contexts/AuthContext';
+import { formatINR, formatShortDate } from '../../lib/format';
+import { buildBulkSavingsSchedule } from '../savings/bulkLogic';
 import { memberFormSchema, type MemberFormValues } from './schema';
 
 interface MemberFormProps {
   defaultValues: MemberFormValues;
+  isEdit?: boolean;
   isSubmitting: boolean;
   errorMessage: string | null;
   onSubmit: (values: MemberFormValues) => Promise<void>;
@@ -15,17 +22,41 @@ interface MemberFormProps {
 
 export function MemberForm({
   defaultValues,
+  isEdit = false,
   isSubmitting,
   errorMessage,
   onSubmit,
   onCancel,
 }: MemberFormProps) {
+  const { i18n, t } = useTranslation();
+  const { group } = useAuth();
+  const lang = i18n.language === 'en' ? 'en' : 'ta';
+  const defaultSaving = group?.default_saving ?? 500;
+
   const form = useForm<MemberFormValues>({
     resolver: zodResolver(memberFormSchema) as Resolver<MemberFormValues>,
     defaultValues,
   });
 
   const statusValue = form.watch('status');
+  const joinedOnValue = form.watch('joined_on');
+  const bulkAmount = Number(form.watch('bulk_amount')) || 0;
+  const bulkUptoMonth = form.watch('bulk_upto_month') ?? '';
+  const bulkPreview = buildBulkSavingsSchedule(bulkAmount, defaultSaving, bulkUptoMonth);
+
+  // Automatically set Joined Date to the 10th of the earliest bulk savings month
+  useEffect(() => {
+    if (!isEdit && bulkPreview.fromDate && joinedOnValue !== bulkPreview.fromDate) {
+      form.setValue('joined_on', bulkPreview.fromDate, { shouldValidate: true, shouldDirty: true });
+    }
+  }, [isEdit, bulkPreview.fromDate, joinedOnValue, form]);
+
+  // Automatically set Joined Date to the earliest split month when entering bulk savings
+  useEffect(() => {
+    if (!isEdit && bulkPreview.fromDate) {
+      form.setValue('joined_on', bulkPreview.fromDate, { shouldDirty: true });
+    }
+  }, [isEdit, bulkPreview.fromDate, form]);
 
   return (
     <Card>
@@ -86,15 +117,17 @@ export function MemberForm({
             )}
           </label>
 
-          <label className="block space-y-1">
+          <div className="block space-y-1">
             <BilingualText
               i18nKey="members.joinedOn"
               primaryClassName="text-xs font-semibold text-ink-primary"
             />
-            <input
-              type="date"
-              {...form.register('joined_on')}
-              className="min-h-[48px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm text-ink-primary"
+            <IndianDateInput
+              value={joinedOnValue}
+              snapToTenth
+              onChange={(next) =>
+                form.setValue('joined_on', next, { shouldValidate: true, shouldDirty: true })
+              }
             />
             {form.formState.errors.joined_on?.message && (
               <BilingualText
@@ -102,7 +135,7 @@ export function MemberForm({
                 primaryClassName="text-xs text-status-danger"
               />
             )}
-          </label>
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -136,6 +169,25 @@ export function MemberForm({
 
         <label className="block space-y-1">
           <BilingualText
+            i18nKey="members.familyCode"
+            primaryClassName="text-sm font-semibold text-ink-primary"
+          />
+          <input
+            type="text"
+            maxLength={20}
+            placeholder={defaultValues.family_code || 'FAM01'}
+            {...form.register('family_code')}
+            className="min-h-[48px] w-full rounded-xl border border-surface-border bg-white px-3.5 text-sm uppercase tracking-wider text-ink-primary"
+          />
+          <BilingualText
+            i18nKey="members.familyCodeHint"
+            primaryClassName="text-[11px] text-ink-muted"
+            secondaryClassName="text-[10px]"
+          />
+        </label>
+
+        <label className="block space-y-1">
+          <BilingualText
             i18nKey="members.idLast4"
             primaryClassName="text-sm font-semibold text-ink-primary"
           />
@@ -162,6 +214,87 @@ export function MemberForm({
             />
           )}
         </label>
+
+        {!isEdit && (
+          <div className="space-y-3 rounded-2xl border border-brand-border bg-brand-light/50 p-3.5">
+            <div className="flex items-center gap-2 text-brand dark:text-brand-dark">
+              <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <BilingualText
+                i18nKey="members.bulkTitle"
+                primaryClassName="text-sm font-bold text-ink-primary"
+                secondaryClassName="text-[10px]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <BilingualText
+                  i18nKey="members.bulkAmount"
+                  primaryClassName="text-xs font-semibold text-ink-primary"
+                  secondaryClassName="text-[10px]"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0"
+                  {...form.register('bulk_amount')}
+                  className="min-h-[46px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm font-bold tabular-nums text-ink-primary"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <BilingualText
+                  i18nKey="members.bulkUptoMonth"
+                  primaryClassName="text-xs font-semibold text-ink-primary"
+                  secondaryClassName="text-[10px]"
+                />
+                <input
+                  type="month"
+                  {...form.register('bulk_upto_month')}
+                  className="min-h-[46px] w-full rounded-xl border border-surface-border bg-white px-2.5 text-sm text-ink-primary"
+                />
+              </label>
+            </div>
+
+            {bulkAmount > 0 && (
+              <div className="rounded-xl bg-surface-card px-3 py-2 text-xs text-ink-primary">
+                {bulkPreview.rows.length > 0 ? (
+                  <div className="space-y-1">
+                    <p className="font-bold text-brand dark:text-brand-dark tabular-nums">
+                      {bulkPreview.monthCount} {t('loans.months')} × {formatINR(defaultSaving)}
+                      {bulkPreview.remainder > 0
+                        ? ` (+ ${formatINR(bulkPreview.remainder)})`
+                        : ''}
+                    </p>
+                    <p className="text-[11px] text-ink-secondary tabular-nums">
+                      {bulkPreview.fromDate ? formatShortDate(bulkPreview.fromDate, lang) : ''} →{' '}
+                      {bulkPreview.toDate ? formatShortDate(bulkPreview.toDate, lang) : ''} ·{' '}
+                      <strong>{formatINR(bulkPreview.totalAmount)}</strong>
+                    </p>
+                    {bulkPreview.fromDate && (
+                      <p className="text-[11px] font-semibold text-status-success tabular-nums">
+                        {t('members.bulkJoinedAutoSet')}: {formatShortDate(bulkPreview.fromDate, lang)}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] font-medium text-status-warn">
+                    {bulkPreview.monthCount > 120
+                      ? t('members.bulkTooManyMonths')
+                      : t('members.bulkInvalidHint')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <BilingualText
+              i18nKey="members.bulkHelper"
+              primaryClassName="text-[11px] text-ink-muted"
+              secondaryClassName="text-[10px]"
+            />
+          </div>
+        )}
 
         {errorMessage && (
           <p className="rounded-xl bg-status-dangerBg px-3 py-2 text-xs font-medium text-status-danger">

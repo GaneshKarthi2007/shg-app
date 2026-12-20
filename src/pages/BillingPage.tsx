@@ -8,10 +8,12 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
+import { IndianDateInput } from '../components/ui/IndianDateInput';
 import { Card, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import { formatBankAccountLabel } from '../features/billing/api';
@@ -19,7 +21,7 @@ import { calculateBillingSuggestion } from '../features/billing/billingLogic';
 import { useBankAccounts, useSubmitMemberBill } from '../features/billing/hooks';
 import { useLoans } from '../features/loans/hooks';
 import { useMembers } from '../features/members/hooks';
-import { formatINR } from '../lib/format';
+import { formatINR, getNextAuctionDate } from '../lib/format';
 import { calculateMonthlyInterest, roundMoney } from '../lib/interest';
 import type { PaymentMode } from '../types/database';
 
@@ -29,7 +31,6 @@ export function BillingPage() {
   const { group, isAdmin } = useAuth();
   const isTamil = i18n.language !== 'en';
   const defaultSaving = group?.default_saving ?? 500;
-  const today = new Date().toISOString().slice(0, 10);
 
   const { data: members = [], isLoading: membersLoading, isError: membersError, refetch } = useMembers();
   const { data: loans = [] } = useLoans();
@@ -42,7 +43,8 @@ export function BillingPage() {
   );
 
   const [memberId, setMemberId] = useState('');
-  const [billedOn, setBilledOn] = useState(today);
+  const [payAllFamily, setPayAllFamily] = useState(false);
+  const [billedOn, setBilledOn] = useState(() => getNextAuctionDate());
   const [fullAmountStr, setFullAmountStr] = useState('');
   const [savingStr, setSavingStr] = useState('0');
   const [interestStr, setInterestStr] = useState('0');
@@ -54,13 +56,43 @@ export function BillingPage() {
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const effectiveMemberId = memberId || activeMembers[0]?.id || '';
-  const activeLoan = useMemo(
-    () =>
-      loans.find(
-        (l) => l.member_id === effectiveMemberId && l.status === 'active' && l.remainingBalance > 0.01,
-      ) ?? null,
-    [loans, effectiveMemberId],
+  const selectedMember = useMemo(
+    () => activeMembers.find((m) => m.id === effectiveMemberId) ?? null,
+    [activeMembers, effectiveMemberId],
   );
+
+  const familyMembers = useMemo(() => {
+    const code = (selectedMember?.family_code ?? '').trim().toUpperCase();
+    if (!code) return selectedMember ? [selectedMember] : [];
+    return activeMembers.filter((m) => (m.family_code ?? '').trim().toUpperCase() === code);
+  }, [activeMembers, selectedMember]);
+
+  const hasMultipleFamilyChits = familyMembers.length > 1;
+  const isFamilyMode = hasMultipleFamilyChits && payAllFamily;
+
+  const activeLoanByMember = useMemo(() => {
+    const map = new Map<string, (typeof loans)[number]>();
+    for (const l of loans) {
+      if (l.status === 'active' && l.remainingBalance > 0.01 && !map.has(l.member_id)) {
+        map.set(l.member_id, l);
+      }
+    }
+    return map;
+  }, [loans]);
+
+  const activeLoan = activeLoanByMember.get(effectiveMemberId) ?? null;
+
+  const targetMembers = isFamilyMode ? familyMembers : selectedMember ? [selectedMember] : [];
+
+  const totalSavingDue = targetMembers.length * defaultSaving;
+  const totalLoanBalance = targetMembers.reduce(
+    (sum, m) => sum + (activeLoanByMember.get(m.id)?.remainingBalance ?? 0),
+    0,
+  );
+  const totalInterestDue = targetMembers.reduce((sum, m) => {
+    const l = activeLoanByMember.get(m.id);
+    return sum + (l ? calculateMonthlyInterest(l.remainingBalance, l.interest_pct) : 0);
+  }, 0);
 
   const effectiveBankId = bankAccountId || bankAccounts[0]?.id || '';
   const selectedBank = useMemo(
@@ -68,40 +100,46 @@ export function BillingPage() {
     [bankAccounts, effectiveBankId],
   );
 
-  const monthlyInterestDue = useMemo(() => {
-    if (!activeLoan) return 0;
-    return calculateMonthlyInterest(activeLoan.remainingBalance, activeLoan.interest_pct);
-  }, [activeLoan]);
-
   const applyAutoSuggestion = (rawAmount: string) => {
     const amount = Number(rawAmount);
     const suggestion = calculateBillingSuggestion({
       fullAmount: Number.isFinite(amount) ? amount : 0,
-      defaultSavingDue: defaultSaving,
-      loanOutstandingPrincipal: activeLoan?.remainingBalance ?? 0,
-      loanAnnualInterestPct: activeLoan?.interest_pct ?? 0,
+      defaultSavingDue: totalSavingDue,
+      loanOutstandingPrincipal: totalLoanBalance,
+      loanAnnualInterestPct: 0,
     });
-    setSavingStr(String(suggestion.suggestedSaving));
-    setInterestStr(String(suggestion.suggestedInterest));
-    setPrincipalStr(String(suggestion.suggestedPrincipal));
+    // Allocate exact sum of member monthly interests first after savings
+    let rem = Math.max(0, roundMoney(Number.isFinite(amount) ? amount : 0));
+    const sav = Math.min(rem, totalSavingDue);
+    rem = roundMoney(rem - sav);
+    const intPart = Math.min(rem, roundMoney(totalInterestDue));
+    rem = roundMoney(rem - intPart);
+    const prinPart = Math.min(rem, roundMoney(totalLoanBalance));
+
+    if (!isFamilyMode && activeLoan) {
+      setSavingStr(String(sav));
+      setInterestStr(String(intPart));
+      setPrincipalStr(String(prinPart));
+      return;
+    }
+
+    setSavingStr(String(isFamilyMode ? sav : suggestion.suggestedSaving));
+    setInterestStr(String(intPart));
+    setPrincipalStr(String(prinPart));
   };
 
-  // Re-run suggestion when member changes and an amount is already entered
+  useEffect(() => {
+    if (!hasMultipleFamilyChits && payAllFamily) {
+      setPayAllFamily(false);
+    }
+  }, [hasMultipleFamilyChits, payAllFamily]);
+
   useEffect(() => {
     if (fullAmountStr.trim() !== '') {
-      const amount = Number(fullAmountStr);
-      const suggestion = calculateBillingSuggestion({
-        fullAmount: Number.isFinite(amount) ? amount : 0,
-        defaultSavingDue: defaultSaving,
-        loanOutstandingPrincipal: activeLoan?.remainingBalance ?? 0,
-        loanAnnualInterestPct: activeLoan?.interest_pct ?? 0,
-      });
-      setSavingStr(String(suggestion.suggestedSaving));
-      setInterestStr(String(suggestion.suggestedInterest));
-      setPrincipalStr(String(suggestion.suggestedPrincipal));
+      applyAutoSuggestion(fullAmountStr);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveMemberId, activeLoan?.id]);
+  }, [effectiveMemberId, isFamilyMode, totalSavingDue, totalLoanBalance, totalInterestDue]);
 
   const fullAmount = Math.max(0, Number(fullAmountStr) || 0);
   const savingAmount = Math.max(0, Number(savingStr) || 0);
@@ -110,7 +148,10 @@ export function BillingPage() {
   const allocated = roundMoney(savingAmount + interestAmount + principalAmount);
   const surplus = Math.max(0, roundMoney(fullAmount - allocated));
   const willCloseLoan =
-    Boolean(activeLoan) && (activeLoan?.remainingBalance ?? 0) - principalAmount <= 0.01 && principalAmount > 0;
+    !isFamilyMode &&
+    Boolean(activeLoan) &&
+    (activeLoan?.remainingBalance ?? 0) - principalAmount <= 0.01 &&
+    principalAmount > 0;
 
   if (!isAdmin) {
     return (
@@ -145,21 +186,76 @@ export function BillingPage() {
     }
 
     try {
-      const settlement = await submitMutation.mutateAsync({
-        memberId: effectiveMemberId,
-        activeLoan,
-        billedOn,
-        fullAmount,
-        savingAmount,
-        loanInterestAmount: interestAmount,
-        loanPrincipalAmount: principalAmount,
-        surplusAmount: surplus,
-        paymentMode,
-        bankAccount: paymentMode === 'non_cash' ? selectedBank : null,
-        referenceNo,
-        notes,
-      });
-      navigate('/settlements', { state: { highlightId: settlement.id } });
+      let lastId = '';
+
+      if (!isFamilyMode) {
+        const settlement = await submitMutation.mutateAsync({
+          memberId: effectiveMemberId,
+          activeLoan,
+          billedOn,
+          fullAmount,
+          savingAmount,
+          loanInterestAmount: interestAmount,
+          loanPrincipalAmount: principalAmount,
+          surplusAmount: surplus,
+          paymentMode,
+          bankAccount: paymentMode === 'non_cash' ? selectedBank : null,
+          referenceNo,
+          status: 'pending',
+          notes,
+        });
+        lastId = settlement.id;
+      } else {
+        // Distribute total across every linked family chit
+        let remSav = savingAmount;
+        let remInt = interestAmount;
+        let remPrin = principalAmount;
+        let remSurplus = surplus;
+
+        for (let i = 0; i < familyMembers.length; i += 1) {
+          const fm = familyMembers[i];
+          const fmLoan = activeLoanByMember.get(fm.id) ?? null;
+          const fmIntDue = fmLoan
+            ? calculateMonthlyInterest(fmLoan.remainingBalance, fmLoan.interest_pct)
+            : 0;
+          const fmPrinDue = fmLoan?.remainingBalance ?? 0;
+
+          const savAlloc = Math.min(remSav, defaultSaving);
+          remSav = roundMoney(remSav - savAlloc);
+
+          const intAlloc = Math.min(remInt, fmIntDue);
+          remInt = roundMoney(remInt - intAlloc);
+
+          const prinAlloc = Math.min(remPrin, fmPrinDue);
+          remPrin = roundMoney(remPrin - prinAlloc);
+
+          const isLast = i === familyMembers.length - 1;
+          const surAlloc = isLast ? remSurplus : 0;
+          if (isLast) remSurplus = 0;
+
+          const billTotal = roundMoney(savAlloc + intAlloc + prinAlloc + surAlloc);
+          if (billTotal <= 0) continue;
+
+          const s = await submitMutation.mutateAsync({
+            memberId: fm.id,
+            activeLoan: fmLoan,
+            billedOn,
+            fullAmount: billTotal,
+            savingAmount: savAlloc,
+            loanInterestAmount: intAlloc,
+            loanPrincipalAmount: prinAlloc,
+            surplusAmount: surAlloc,
+            paymentMode,
+            bankAccount: paymentMode === 'non_cash' ? selectedBank : null,
+            referenceNo,
+            status: 'pending',
+            notes: notes || `${t('members.familyCode')}: ${fm.family_code ?? ''}`,
+          });
+          lastId = s.id;
+        }
+      }
+
+      navigate('/settlements', { state: { highlightId: lastId } });
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : t('common.error'));
     }
@@ -175,7 +271,7 @@ export function BillingPage() {
       />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        {/* Step 1: Member & Date */}
+        {/* Step 1: Member, Family Chits & Date */}
         <Card className="space-y-3 rounded-3xl">
           <label className="block space-y-1">
             <BilingualText
@@ -190,10 +286,48 @@ export function BillingPage() {
               {activeMembers.map((m) => (
                 <option key={m.id} value={m.id}>
                   {isTamil ? `${m.name_ta} (${m.name_en})` : m.name_en}
+                  {m.family_code ? ` [${m.family_code}]` : ''}
                 </option>
               ))}
             </select>
           </label>
+
+          {/* Family Code Multi-Chit Toggle */}
+          {hasMultipleFamilyChits && (
+            <div className="space-y-2 rounded-2xl border border-brand-border bg-brand-light/70 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-brand-dark">
+                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-bold">
+                    {t('billing.familyCodeLabel')}: {selectedMember?.family_code} ({familyMembers.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayAllFamily((prev) => !prev)}
+                  className={`min-h-[34px] rounded-full px-3 text-[11px] font-bold transition-colors ${
+                    isFamilyMode
+                      ? 'bg-brand text-white'
+                      : 'border border-brand bg-white text-brand'
+                  }`}
+                >
+                  {isFamilyMode ? t('billing.familyAllOn') : t('billing.payAllFamily')}
+                </button>
+              </div>
+              {isFamilyMode && (
+                <div className="flex flex-wrap gap-1.5">
+                  {familyMembers.map((fm) => (
+                    <span
+                      key={fm.id}
+                      className="rounded-full bg-surface-card px-2.5 py-0.5 text-[11px] font-medium text-ink-primary"
+                    >
+                      {isTamil ? fm.name_ta : fm.name_en}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Dues Snapshot */}
           <div className="grid grid-cols-3 gap-2 rounded-2xl bg-brand-light p-3 text-center">
@@ -202,7 +336,7 @@ export function BillingPage() {
                 {t('billing.savingDue')}
               </p>
               <p className="text-sm font-bold tabular-nums text-brand-dark">
-                {formatINR(defaultSaving)}
+                {formatINR(totalSavingDue)}
               </p>
             </div>
             <div>
@@ -210,7 +344,7 @@ export function BillingPage() {
                 {t('billing.interestDue')}
               </p>
               <p className="text-sm font-bold tabular-nums text-brand-dark">
-                {formatINR(monthlyInterestDue)}
+                {formatINR(totalInterestDue)}
               </p>
             </div>
             <div>
@@ -218,23 +352,23 @@ export function BillingPage() {
                 {t('billing.loanBalance')}
               </p>
               <p className="text-sm font-bold tabular-nums text-brand-dark">
-                {formatINR(activeLoan?.remainingBalance ?? 0)}
+                {formatINR(totalLoanBalance)}
               </p>
             </div>
           </div>
 
-          <label className="block space-y-1">
+          <div className="block space-y-1">
             <BilingualText
               i18nKey="billing.billDate"
               primaryClassName="text-xs font-semibold text-ink-secondary"
             />
-            <input
-              type="date"
+            <IndianDateInput
               value={billedOn}
-              onChange={(e) => setBilledOn(e.target.value)}
-              className="min-h-[46px] w-full rounded-2xl border border-surface-border bg-surface-card px-3 text-sm text-ink-primary"
+              onChange={(next) => {
+                if (next) setBilledOn(next);
+              }}
             />
-          </label>
+          </div>
         </Card>
 
         {/* Step 2: Full Amount + Auto-Split Suggestion */}
@@ -275,7 +409,6 @@ export function BillingPage() {
             />
           </div>
 
-          {/* Suggested Breakdown (editable) */}
           <div className="space-y-2.5 border-t border-surface-border pt-3">
             <p className="text-[11px] font-semibold text-ink-secondary">
               {t('billing.suggestedBreakdown')}
@@ -304,7 +437,7 @@ export function BillingPage() {
                   type="number"
                   step="0.01"
                   inputMode="decimal"
-                  disabled={!activeLoan}
+                  disabled={totalLoanBalance <= 0}
                   value={interestStr}
                   onChange={(e) => setInterestStr(e.target.value)}
                   className="min-h-[46px] w-full rounded-xl border border-surface-border bg-surface-card px-2.5 text-right text-sm font-bold tabular-nums text-ink-primary disabled:bg-surface-muted disabled:text-ink-muted"
@@ -319,7 +452,7 @@ export function BillingPage() {
                   type="number"
                   step="0.01"
                   inputMode="decimal"
-                  disabled={!activeLoan}
+                  disabled={totalLoanBalance <= 0}
                   value={principalStr}
                   onChange={(e) => setPrincipalStr(e.target.value)}
                   className="min-h-[46px] w-full rounded-xl border border-surface-border bg-surface-card px-2.5 text-right text-sm font-bold tabular-nums text-ink-primary disabled:bg-surface-muted disabled:text-ink-muted"
@@ -347,7 +480,7 @@ export function BillingPage() {
           </div>
         </Card>
 
-        {/* Step 3: Payment Mode — Cash vs Non-Cash (Bank Account) */}
+        {/* Step 3: Payment Mode — Cash vs Non-Cash */}
         <Card className="space-y-3 rounded-3xl">
           <BilingualText
             i18nKey="billing.paymentMode"
@@ -478,4 +611,3 @@ export function BillingPage() {
     </div>
   );
 }
-

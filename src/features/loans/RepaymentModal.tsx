@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BilingualText } from '../../components/ui/BilingualText';
+import { IndianDateInput } from '../../components/ui/IndianDateInput';
 import { formatINR } from '../../lib/format';
 import {
   calculateMonthlyInterest,
@@ -144,18 +145,18 @@ export function RepaymentModal({
               />
             </label>
 
-            <label className="block space-y-1">
+            <div className="block space-y-1">
               <BilingualText
                 i18nKey="loans.paidOn"
                 primaryClassName="text-xs font-semibold text-ink-primary"
               />
-              <input
-                type="date"
+              <IndianDateInput
                 value={paidOn}
-                onChange={(e) => setPaidOn(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-surface-border bg-white px-2.5 text-sm text-ink-primary"
+                onChange={(next) => {
+                  if (next) setPaidOn(next);
+                }}
               />
-            </label>
+            </div>
           </div>
 
           {/* Live reducing-balance split preview */}
