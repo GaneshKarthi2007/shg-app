@@ -43,7 +43,10 @@ export function MembersPage() {
         m.name_ta.toLowerCase().includes(q) ||
         m.name_en.toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q) ||
-        (m.family_code ?? '').toLowerCase().includes(q)
+        (m.family_code ?? '').toLowerCase().includes(q) ||
+        (m.member_no ? String(m.member_no).includes(q) || `#${m.member_no}` === q : false) ||
+        (m.index_page ? String(m.index_page) === q : false) ||
+        (m.ledger_page ? String(m.ledger_page) === q : false)
       );
     });
   }, [members, query, filter]);
@@ -177,8 +180,8 @@ export function MembersPage() {
                 className="block rounded-2xl border border-surface-border bg-surface-card p-3.5 shadow-card transition-colors active:bg-surface-muted"
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-bold text-brand-dark">
-                    {getInitials(member.name_en)}
+                  <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full bg-brand-light text-sm font-bold text-brand-dark tabular-nums">
+                    {member.member_no ? `#${member.member_no}` : getInitials(member.name_en)}
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -200,6 +203,14 @@ export function MembersPage() {
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {(member.index_page || member.ledger_page) && (
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-secondary">
+                          {member.index_page ? `${t('members.idxShort')} ${member.index_page}` : ''}
+                          {member.index_page && member.ledger_page ? ' · ' : ''}
+                          {member.ledger_page ? `${t('members.ledShort')} ${member.ledger_page}` : ''}
+                        </span>
+                      )}
+
                       {member.phone && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary">
                           <Phone className="h-3 w-3" aria-hidden="true" />

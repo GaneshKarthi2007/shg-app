@@ -111,7 +111,32 @@ cd android
 
 ---
 
-## 6. Troubleshooting
+## 6. Persistent APK Signing for Seamless In-Place Updates (GitHub Actions)
+Without a persistent keystore, every GitHub Actions run generates a new random debug keystore, so Android rejects updating over an installed APK (`App not installed / conflicting package`).
+
+### One-Time Setup (Windows PowerShell)
+Run this once outside your repo (never commit `*.jks` files!):
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v `
+  -keystore "$HOME\shg-signing.jks" `
+  -alias shgapp `
+  -keyalg RSA -keysize 2048 -validity 10000
+
+# Copy the base64 output to your clipboard:
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\shg-signing.jks")) | Set-Clipboard
+```
+
+Then add these **4 Repository Secrets** in GitHub → **Settings → Secrets and variables → Actions → New repository secret**:
+1. `ANDROID_KEYSTORE_BASE64` — pasted base64 string from above
+2. `ANDROID_KEYSTORE_PASSWORD` — keystore password you entered
+3. `ANDROID_KEY_ALIAS` — `shgapp`
+4. `ANDROID_KEY_PASSWORD` — key password (same as keystore password if pressed Enter)
+
+`android/app/build.gradle` and `.github/workflows/release-apk.yml` automatically sign every future build with this key so Android upgrades cleanly in place without uninstalling! *(After adding the secrets, users uninstall the old random-key APK **one last time** and install the new signed APK; every update after that installs right over it.)*
+
+---
+
+## 7. Troubleshooting
 - **`SDK location not found`**: Create `android/local.properties` with `sdk.dir=...` or set `ANDROID_HOME`.
 - **`invalid source release: 21`**: Capacitor 8 requires **JDK 21**. Set `JAVA_HOME` to Android Studio's bundled JBR (`C:\Program Files\Android\Android Studio\jbr` on Windows) or install Eclipse Temurin JDK 21.
 - **Old web assets appearing on phone**: Always run `npm run build` followed by `npx cap sync android` before rebuilding the APK.

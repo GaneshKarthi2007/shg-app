@@ -31,6 +31,7 @@ import {
   enableDeviceSso,
   generateApprovalOtp,
   isDeviceSsoEnabled,
+  suppressNextAppLock,
 } from '../lib/deviceSso';
 import { setAppLanguage, type SupportedLanguage } from '../lib/i18n';
 import {
@@ -129,6 +130,14 @@ export function SettingsPage() {
       return;
     }
     const res = await enableDeviceSso(authEmail || 'shg-admin');
+    if (!res.enabled) {
+      setSsoMessage(
+        res.reason === 'no_device_lock'
+          ? t('appLock.noDeviceLock')
+          : t('appLock.cancelled'),
+      );
+      return;
+    }
     setSsoEnabled(true);
     setSsoMessage(
       res.usedBiometric ? t('settings.ssoBiometricEnabled') : t('settings.ssoDeviceEnabled'),
@@ -141,6 +150,7 @@ export function SettingsPage() {
     setOtpCode(code);
     setOtpExpiresAt(Date.now() + 10 * 60 * 1000); // 10 minutes
     const url = buildPasswordApprovalWhatsAppUrl(authEmail || 'admin', code);
+    suppressNextAppLock(60_000);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -675,6 +685,7 @@ export function SettingsPage() {
               type="button"
               onClick={() => {
                 if (updateResult.apkUrl) {
+                  suppressNextAppLock(60_000);
                   window.open(updateResult.apkUrl, '_blank', 'noopener,noreferrer');
                 } else {
                   window.location.reload();

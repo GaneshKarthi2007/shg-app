@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { LoadingState } from '../ui/States';
 import { useAuth } from '../../contexts/AuthContext';
+import { AppLockGate } from './AppLockGate';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -20,6 +21,5 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <>{children}</>;
+  return <AppLockGate>{children}</AppLockGate>;
 }
-

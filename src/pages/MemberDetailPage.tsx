@@ -3,6 +3,7 @@ import {
   CalendarCheck2,
   Edit3,
   Landmark,
+  Pencil,
   Phone,
   Shield,
   Trash2,
@@ -14,8 +15,12 @@ import { BilingualText } from '../components/ui/BilingualText';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Card, EmptyState, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
+import { RepaymentModal } from '../features/loans/RepaymentModal';
+import type { EnrichedLoan, RepaymentInput } from '../features/loans/api';
+import { useDeleteRepayment, useUpdateRepayment } from '../features/loans/hooks';
 import { useDeleteMember, useMemberPassbook } from '../features/members/hooks';
 import { formatINR, formatShortDate, localizeMixedText } from '../lib/format';
+import type { LoanRepayment } from '../types/database';
 
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,9 +30,19 @@ export function MemberDetailPage() {
 
   const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(id);
   const deleteMutation = useDeleteMember();
+  const updateRepayMutation = useUpdateRepayment();
+  const deleteRepayMutation = useDeleteRepayment();
 
   const [tab, setTab] = useState<'savings' | 'loans'>('savings');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [editingRepayment, setEditingRepayment] = useState<{
+    loan: EnrichedLoan;
+    repayment: LoanRepayment;
+  } | null>(null);
+  const [deleteRepayTarget, setDeleteRepayTarget] = useState<{
+    loan: EnrichedLoan;
+    repaymentId: string;
+  } | null>(null);
 
   const isTamil = i18n.language !== 'en';
   const lang = isTamil ? 'ta' : 'en';
@@ -77,9 +92,16 @@ export function MemberDetailPage() {
       <Card className="space-y-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold leading-tight text-ink-primary">
-              {primaryName}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              {member.member_no && (
+                <span className="rounded-lg bg-brand-light px-2 py-0.5 text-xs font-bold tabular-nums text-brand-dark">
+                  #{member.member_no}
+                </span>
+              )}
+              <h1 className="text-xl font-bold leading-tight text-ink-primary">
+                {primaryName}
+              </h1>
+            </div>
             {secondaryName && (
               <p className="mt-0.5 text-sm text-ink-muted">{secondaryName}</p>
             )}
@@ -98,6 +120,13 @@ export function MemberDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2 text-xs text-ink-secondary">
+          {(member.index_page || member.ledger_page) && (
+            <span className="inline-flex min-h-[40px] items-center rounded-xl bg-surface-muted px-3 py-1.5 font-semibold tabular-nums text-ink-primary">
+              {member.index_page ? `${t('members.indexPage')}: ${member.index_page}` : ''}
+              {member.index_page && member.ledger_page ? ' · ' : ''}
+              {member.ledger_page ? `${t('members.ledgerPage')}: ${member.ledger_page}` : ''}
+            </span>
+          )}
           {member.phone && (
             <a
               href={`tel:${member.phone}`}
@@ -291,25 +320,104 @@ export function MemberDetailPage() {
                     </div>
                   </div>
 
-                  {loan.repayments.length > 0 && (
-                    <div className="divide-y divide-surface-border border-t border-surface-border pt-1">
-                      {loan.repayments.map((r) => (
+                  {loan.disbursements && loan.disbursements.length > 0 && (
+                    <div className="space-y-1 rounded-xl bg-brand-light/50 p-2.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-brand-dark">
+                        {t('loans.disbursementsTitle')}
+                      </p>
+                      {loan.disbursements.map((d) => (
                         <div
-                          key={r.id}
-                          className="flex items-center justify-between py-2 text-xs"
+                          key={d.id}
+                          className="flex items-center justify-between gap-2 text-xs"
                         >
                           <span className="text-ink-secondary">
-                            {formatShortDate(r.paid_on, lang)}
+                            {formatShortDate(d.disbursed_on, lang)}
+                            {d.note ? ` · ${d.note}` : ''}
                           </span>
-                          <span className="tabular-nums text-ink-muted">
-                            {t('members.principal')}: {formatINR(Number(r.principal_part))} ·{' '}
-                            {t('members.interest')}: {formatINR(Number(r.interest_part))}
-                          </span>
-                          <span className="font-bold tabular-nums text-ink-primary">
-                            {formatINR(Number(r.amount))}
+                          <span className="font-bold tabular-nums text-brand-dark">
+                            +{formatINR(Number(d.amount))}
                           </span>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {loan.repayments.length > 0 && (
+                    <div className="divide-y divide-surface-border border-t border-surface-border pt-1">
+                      {loan.repayments.map((r) => {
+                        const isFlag = /balance:|check|2% of previous/i.test(r.note ?? '');
+                        const enrichedLoan: EnrichedLoan = {
+                          ...loan,
+                          member,
+                          totalRepaid: loan.repaidPrincipal + loan.repaidInterest,
+                          progressPct:
+                            Number(loan.principal) > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round((loan.repaidPrincipal / Number(loan.principal)) * 100),
+                                )
+                              : 100,
+                          isClosed: loan.remainingBalance <= 0.01,
+                        };
+                        return (
+                          <div key={r.id} className="space-y-1 py-2">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0">
+                                <span className="font-semibold text-ink-primary">
+                                  {formatShortDate(r.paid_on, lang)}
+                                </span>
+                                <p className="text-[11px] tabular-nums text-ink-muted">
+                                  {t('members.principal')}: {formatINR(Number(r.principal_part))} ·{' '}
+                                  {t('members.interest')}: {formatINR(Number(r.interest_part))}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="font-bold tabular-nums text-ink-primary">
+                                  {formatINR(Number(r.amount))}
+                                </span>
+                                {isAdmin && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      aria-label={t('loans.editRepayment')}
+                                      onClick={() =>
+                                        setEditingRepayment({ loan: enrichedLoan, repayment: r })
+                                      }
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-surface-border bg-white text-ink-secondary"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={t('common.delete')}
+                                      onClick={() =>
+                                        setDeleteRepayTarget({
+                                          loan: enrichedLoan,
+                                          repaymentId: r.id,
+                                        })
+                                      }
+                                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-status-danger/30 bg-status-dangerBg text-status-danger"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            {r.note && (
+                              <p
+                                className={`rounded-lg px-2 py-1 text-[10px] font-medium ${
+                                  isFlag
+                                    ? 'bg-status-warnBg text-status-warn'
+                                    : 'bg-surface-muted text-ink-secondary'
+                                }`}
+                              >
+                                {r.note}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </Card>
@@ -318,6 +426,37 @@ export function MemberDetailPage() {
           </div>
         )}
       </div>
+
+      {editingRepayment && (
+        <RepaymentModal
+          key={editingRepayment.repayment.id}
+          loan={editingRepayment.loan}
+          editingRepayment={editingRepayment.repayment}
+          isSubmitting={updateRepayMutation.isPending}
+          onClose={() => setEditingRepayment(null)}
+          onSubmit={async (input: RepaymentInput) => {
+            await updateRepayMutation.mutateAsync({
+              loan: editingRepayment.loan,
+              repaymentId: editingRepayment.repayment.id,
+              repayment: input,
+            });
+            setEditingRepayment(null);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteRepayTarget)}
+        titleKey="loans.deleteRepaymentTitle"
+        messageKey="loans.deleteRepaymentMessage"
+        isBusy={deleteRepayMutation.isPending}
+        onCancel={() => setDeleteRepayTarget(null)}
+        onConfirm={async () => {
+          if (!deleteRepayTarget) return;
+          await deleteRepayMutation.mutateAsync(deleteRepayTarget);
+          setDeleteRepayTarget(null);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmOpen}

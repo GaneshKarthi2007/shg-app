@@ -1,7 +1,7 @@
 {
-  "version": "1.0.4",
-  "versionCode": 5,
-  "releasedAt": "2026-12-20",
-  "releaseNotes": "Fix Android APK build with Capacitor 8 compatible Filesystem & Share plugins",
+  "version": "1.0.5",
+  "versionCode": 6,
+  "releasedAt": "2026-12-21",
+  "releaseNotes": "Real 51-member ledger migration support, historical-date interest calculation, loan/repayment editing, paginated savings totals, member index/ledger pages, and persistent APK signing",
   "apkUrl": ""
 }

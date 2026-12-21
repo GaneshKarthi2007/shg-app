@@ -7,9 +7,10 @@ import {
 } from '../../lib/demoData';
 import { getNextAuctionDate } from '../../lib/format';
 import { computeLoanBalance } from '../../lib/interest';
-import { supabase } from '../../lib/supabase';
+import { fetchAllRows, supabase } from '../../lib/supabase';
 import type {
   Loan,
+  LoanDisbursement,
   LoanRepayment,
   Meeting,
   Member,
@@ -64,6 +65,7 @@ export async function fetchGroupDataset(
   let savings: SavingsEntry[] = [];
   let loans: Loan[] = [];
   let repayments: LoanRepayment[] = [];
+  let disbursements: LoanDisbursement[] = [];
 
   if (isDemoMode) {
     members = loadDemoList('shg_demo_members_v1', INITIAL_DEMO_MEMBERS);
@@ -90,48 +92,76 @@ export async function fetchGroupDataset(
       };
     }
 
-    const [membersRes, meetingsRes, savingsRes, loansRes] = await Promise.all([
-      supabase
-        .from('members')
-        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4')
-        .eq('group_id', groupId)
-        .order('name_en', { ascending: true }),
-      supabase
-        .from('meetings')
-        .select('id, group_id, meeting_date, venue, minutes')
-        .eq('group_id', groupId)
-        .order('meeting_date', { ascending: false }),
-      supabase
-        .from('savings')
-        .select('id, group_id, member_id, meeting_id, amount, paid_on')
-        .eq('group_id', groupId)
-        .order('paid_on', { ascending: false }),
-      supabase
-        .from('loans')
-        .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
-        .eq('group_id', groupId)
-        .order('issued_on', { ascending: false }),
+    const client = supabase;
+
+    // Paginate every table past PostgREST's 1,000-row default cap so dashboard totals stay exact
+    const [membersData, meetingsData, savingsData, loansData] = await Promise.all([
+      fetchAllRows<Member>((from, to) =>
+        client
+          .from('members')
+          .select('*')
+          .eq('group_id', groupId)
+          .order('name_en', { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllRows<Meeting>((from, to) =>
+        client
+          .from('meetings')
+          .select('id, group_id, meeting_date, venue, minutes')
+          .eq('group_id', groupId)
+          .order('meeting_date', { ascending: false })
+          .range(from, to),
+      ),
+      fetchAllRows<SavingsEntry>((from, to) =>
+        client
+          .from('savings')
+          .select('id, group_id, member_id, meeting_id, amount, paid_on')
+          .eq('group_id', groupId)
+          .order('paid_on', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllRows<Loan>((from, to) =>
+        client
+          .from('loans')
+          .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
+          .eq('group_id', groupId)
+          .order('issued_on', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
     ]);
 
-    if (membersRes.error) throw new Error(membersRes.error.message);
-    if (meetingsRes.error) throw new Error(meetingsRes.error.message);
-    if (savingsRes.error) throw new Error(savingsRes.error.message);
-    if (loansRes.error) throw new Error(loansRes.error.message);
-
-    members = (membersRes.data ?? []) as Member[];
-    meetings = (meetingsRes.data ?? []) as Meeting[];
-    savings = (savingsRes.data ?? []) as SavingsEntry[];
-    loans = (loansRes.data ?? []) as Loan[];
+    members = [...membersData].sort((a, b) => {
+      const aNo = a.member_no ?? Number.MAX_SAFE_INTEGER;
+      const bNo = b.member_no ?? Number.MAX_SAFE_INTEGER;
+      if (aNo !== bNo) return aNo - bNo;
+      return a.name_en.localeCompare(b.name_en);
+    });
+    meetings = meetingsData;
+    savings = savingsData;
+    loans = loansData;
 
     const loanIds = loans.map((l) => l.id);
     if (loanIds.length > 0) {
-      const repRes = await supabase
-        .from('loan_repayments')
-        .select('id, loan_id, amount, principal_part, interest_part, paid_on')
-        .in('loan_id', loanIds)
-        .order('paid_on', { ascending: false });
-      if (repRes.error) throw new Error(repRes.error.message);
-      repayments = (repRes.data ?? []) as LoanRepayment[];
+      const [repData, disbData] = await Promise.all([
+        fetchAllRows<LoanRepayment>((from, to) =>
+          client
+            .from('loan_repayments')
+            .select('id, loan_id, amount, principal_part, interest_part, paid_on')
+            .in('loan_id', loanIds)
+            .order('paid_on', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        client
+          .from('loan_disbursements')
+          .select('id, loan_id, amount, disbursed_on, note')
+          .in('loan_id', loanIds)
+          .then((res) => (res.error ? [] : ((res.data ?? []) as LoanDisbursement[]))),
+      ]);
+      repayments = repData;
+      disbursements = disbData;
     }
   }
 
@@ -147,6 +177,13 @@ export async function fetchGroupDataset(
     repsByLoan.set(r.loan_id, arr);
   }
 
+  const disbByLoan = new Map<string, LoanDisbursement[]>();
+  for (const d of disbursements) {
+    const arr = disbByLoan.get(d.loan_id) ?? [];
+    arr.push(d);
+    disbByLoan.set(d.loan_id, arr);
+  }
+
   let totalLoanBalance = 0;
   let activeLoanCount = 0;
   let requestedLoanCount = 0;
@@ -154,7 +191,11 @@ export async function fetchGroupDataset(
   for (const loan of loans) {
     if (loan.status === 'active') {
       activeLoanCount += 1;
-      const summary = computeLoanBalance(loan.principal, repsByLoan.get(loan.id) ?? []);
+      const summary = computeLoanBalance(
+        loan.principal,
+        repsByLoan.get(loan.id) ?? [],
+        disbByLoan.get(loan.id),
+      );
       totalLoanBalance += summary.remainingBalance;
     } else if (loan.status === 'requested') {
       requestedLoanCount += 1;

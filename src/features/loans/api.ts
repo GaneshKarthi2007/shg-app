@@ -6,12 +6,12 @@ import {
 } from '../../lib/demoData';
 import {
   computeLoanBalance,
-  splitReducingBalanceRepayment,
+  roundMoney,
   type LoanBalanceSummary,
   type RepaymentSplit,
 } from '../../lib/interest';
-import { supabase } from '../../lib/supabase';
-import type { Loan, LoanRepayment, Member } from '../../types/database';
+import { fetchAllRows, supabase } from '../../lib/supabase';
+import type { Loan, LoanDisbursement, LoanRepayment, Member } from '../../types/database';
 import type { LoanFormValues } from './schema';
 
 const DEMO_LOANS_KEY = 'shg_demo_loans_v1';
@@ -20,7 +20,15 @@ const DEMO_MEMBERS_KEY = 'shg_demo_members_v1';
 
 export interface EnrichedLoan extends Loan, LoanBalanceSummary {
   member: Member | null;
+  disbursements: LoanDisbursement[];
   repayments: LoanRepayment[];
+}
+
+export interface RepaymentInput {
+  principalPart: number;
+  interestPart: number;
+  paidOn: string;
+  note?: string;
 }
 
 function loadDemoList<T>(key: string, fallback: T[]): T[] {
@@ -50,6 +58,7 @@ export async function fetchLoansWithDetails(
 ): Promise<EnrichedLoan[]> {
   let loans: Loan[] = [];
   let repayments: LoanRepayment[] = [];
+  let disbursements: LoanDisbursement[] = [];
   let members: Member[] = [];
 
   if (isDemoMode) {
@@ -58,33 +67,51 @@ export async function fetchLoansWithDetails(
     members = loadDemoList(DEMO_MEMBERS_KEY, INITIAL_DEMO_MEMBERS);
   } else {
     if (!supabase || !groupId) return [];
-    const [loansRes, membersRes] = await Promise.all([
-      supabase
-        .from('loans')
-        .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose, created_at, updated_at')
-        .eq('group_id', groupId)
-        .order('issued_on', { ascending: false }),
-      supabase
-        .from('members')
-        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4')
-        .eq('group_id', groupId),
+    const client = supabase;
+    const [loansData, membersData] = await Promise.all([
+      fetchAllRows<Loan>((from, to) =>
+        client
+          .from('loans')
+          .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose, created_at, updated_at')
+          .eq('group_id', groupId)
+          .order('issued_on', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllRows<Member>((from, to) =>
+        client
+          .from('members')
+          .select('*')
+          .eq('group_id', groupId)
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
     ]);
 
-    if (loansRes.error) throw new Error(loansRes.error.message);
-    if (membersRes.error) throw new Error(membersRes.error.message);
-
-    loans = (loansRes.data ?? []) as Loan[];
-    members = (membersRes.data ?? []) as Member[];
+    loans = loansData;
+    members = membersData;
 
     const loanIds = loans.map((l) => l.id);
     if (loanIds.length > 0) {
-      const repRes = await supabase
-        .from('loan_repayments')
-        .select('id, loan_id, amount, principal_part, interest_part, paid_on, created_at')
-        .in('loan_id', loanIds)
-        .order('paid_on', { ascending: false });
-      if (repRes.error) throw new Error(repRes.error.message);
-      repayments = (repRes.data ?? []) as LoanRepayment[];
+      const [repData, disbData] = await Promise.all([
+        fetchAllRows<LoanRepayment>((from, to) =>
+          client
+            .from('loan_repayments')
+            .select('*')
+            .in('loan_id', loanIds)
+            .order('paid_on', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        client
+          .from('loan_disbursements')
+          .select('*')
+          .in('loan_id', loanIds)
+          .order('disbursed_on', { ascending: true })
+          .then((res) => (res.error ? [] : ((res.data ?? []) as LoanDisbursement[]))),
+      ]);
+      repayments = repData;
+      disbursements = disbData;
     }
   }
 
@@ -95,18 +122,38 @@ export async function fetchLoansWithDetails(
     arr.push(r);
     repsByLoan.set(r.loan_id, arr);
   }
+  const disbByLoan = new Map<string, LoanDisbursement[]>();
+  for (const d of disbursements) {
+    const arr = disbByLoan.get(d.loan_id) ?? [];
+    arr.push(d);
+    disbByLoan.set(d.loan_id, arr);
+  }
 
   return [...loans]
-    .sort((a, b) => b.issued_on.localeCompare(a.issued_on))
+    .sort((a, b) => {
+      const aMemberNo = memberMap.get(a.member_id)?.member_no ?? Number.MAX_SAFE_INTEGER;
+      const bMemberNo = memberMap.get(b.member_id)?.member_no ?? Number.MAX_SAFE_INTEGER;
+      if (aMemberNo !== bMemberNo) return aMemberNo - bMemberNo;
+      return b.issued_on.localeCompare(a.issued_on);
+    })
     .map((loan) => {
       const loanRepayments = (repsByLoan.get(loan.id) ?? []).sort((a, b) =>
         b.paid_on.localeCompare(a.paid_on),
       );
-      const balance = computeLoanBalance(loan.principal, loanRepayments);
+      const loanDisb = (disbByLoan.get(loan.id) ?? []).sort((a, b) =>
+        a.disbursed_on.localeCompare(b.disbursed_on),
+      );
+      const balance = computeLoanBalance(loan.principal, loanRepayments, loanDisb);
+      const totalPrincipal =
+        loanDisb.length > 0
+          ? roundMoney(loanDisb.reduce((sum, d) => sum + Number(d.amount), 0))
+          : Number(loan.principal);
       return {
         ...loan,
+        principal: totalPrincipal,
         ...balance,
         member: memberMap.get(loan.member_id) ?? null,
+        disbursements: loanDisb,
         repayments: loanRepayments,
       };
     });
@@ -143,6 +190,47 @@ export async function createLoan(
   const { data, error } = await supabase
     .from('loans')
     .insert({ group_id: groupId, ...payload })
+    .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose, created_at, updated_at')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data as Loan;
+}
+
+export async function updateLoan(
+  loanId: string,
+  values: LoanFormValues,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<Loan> {
+  const payload = {
+    member_id: values.member_id,
+    principal: Math.round(values.principal * 100) / 100,
+    interest_pct: Math.round(values.interest_pct * 100) / 100,
+    term_months: Math.floor(values.term_months),
+    issued_on: values.issued_on,
+    status: values.status,
+    purpose: values.purpose.trim(),
+  };
+
+  if (isDemoMode) {
+    const current = loadDemoList(DEMO_LOANS_KEY, INITIAL_DEMO_LOANS);
+    const idx = current.findIndex((l) => l.id === loanId);
+    if (idx === -1) throw new Error('Loan not found');
+    const updated: Loan = { ...current[idx], ...payload };
+    const next = [...current];
+    next[idx] = updated;
+    saveDemoList(DEMO_LOANS_KEY, next);
+    return updated;
+  }
+
+  if (!supabase || !groupId) throw new Error('Not connected to a group');
+
+  const { data, error } = await supabase
+    .from('loans')
+    .update(payload)
+    .eq('id', loanId)
+    .eq('group_id', groupId)
     .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose, created_at, updated_at')
     .single();
 
@@ -199,91 +287,221 @@ export async function deleteLoan(
   if (error) throw new Error(error.message);
 }
 
+async function syncLoanStatusAfterChange(
+  loanId: string,
+  principal: number,
+  disbursements: LoanDisbursement[],
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<boolean> {
+  if (isDemoMode) {
+    const reps = loadDemoList(DEMO_REPAYMENTS_KEY, INITIAL_DEMO_REPAYMENTS).filter(
+      (r) => r.loan_id === loanId,
+    );
+    const summary = computeLoanBalance(principal, reps, disbursements);
+    const loans = loadDemoList(DEMO_LOANS_KEY, INITIAL_DEMO_LOANS);
+    saveDemoList(
+      DEMO_LOANS_KEY,
+      loans.map((l) =>
+        l.id === loanId && l.status !== 'requested'
+          ? { ...l, status: summary.isClosed ? ('closed' as const) : ('active' as const) }
+          : l,
+      ),
+    );
+    return summary.isClosed;
+  }
+
+  if (!supabase || !groupId) return false;
+  const { data: repsData } = await supabase
+    .from('loan_repayments')
+    .select('principal_part, interest_part')
+    .eq('loan_id', loanId);
+  const summary = computeLoanBalance(
+    principal,
+    (repsData ?? []) as Array<{ principal_part: number; interest_part: number }>,
+    disbursements,
+  );
+  await supabase
+    .from('loans')
+    .update({ status: summary.isClosed ? 'closed' : 'active' })
+    .eq('id', loanId)
+    .eq('group_id', groupId);
+  return summary.isClosed;
+}
+
 export async function recordRepayment(
   loan: EnrichedLoan,
-  amount: number,
-  paidOn: string,
+  input: RepaymentInput,
   groupId: string | null,
   isDemoMode: boolean,
 ): Promise<RepaymentSplit> {
-  const split = splitReducingBalanceRepayment(
-    loan.remainingBalance,
-    loan.interest_pct,
-    amount,
-  );
+  const principalPart = Math.max(0, roundMoney(input.principalPart));
+  const interestPart = Math.max(0, roundMoney(input.interestPart));
+  const appliedAmount = roundMoney(principalPart + interestPart);
 
-  if (split.appliedAmount <= 0) {
+  if (appliedAmount <= 0) {
     throw new Error('Repayment amount must be greater than zero');
   }
+
+  const newBalance = Math.max(0, roundMoney(loan.remainingBalance - principalPart));
+  const shouldClose = newBalance <= 0.01;
+  const note = (input.note ?? '').trim();
 
   if (isDemoMode) {
     const reps = loadDemoList(DEMO_REPAYMENTS_KEY, INITIAL_DEMO_REPAYMENTS);
     const newRep: LoanRepayment = {
       id: `demo-rep-${Date.now()}`,
       loan_id: loan.id,
-      amount: split.appliedAmount,
-      principal_part: split.principalPart,
-      interest_part: split.interestPart,
-      paid_on: paidOn,
+      amount: appliedAmount,
+      principal_part: principalPart,
+      interest_part: interestPart,
+      paid_on: input.paidOn,
+      note,
     };
     saveDemoList(DEMO_REPAYMENTS_KEY, [newRep, ...reps]);
+    await syncLoanStatusAfterChange(loan.id, loan.principal, loan.disbursements, groupId, true);
 
-    if (split.shouldClose) {
-      const loans = loadDemoList(DEMO_LOANS_KEY, INITIAL_DEMO_LOANS);
-      saveDemoList(
-        DEMO_LOANS_KEY,
-        loans.map((l) => (l.id === loan.id ? { ...l, status: 'closed' as const } : l)),
-      );
-    }
-
-    return split;
+    return {
+      interestDue: interestPart,
+      interestPart,
+      principalPart,
+      appliedAmount,
+      newBalance: shouldClose ? 0 : newBalance,
+      shouldClose,
+    };
   }
 
   if (!supabase || !groupId) throw new Error('Not connected to a group');
 
-  // Prefer atomic transactional RPC from 004_backend_logic.sql
-  const rpcRes = await supabase.rpc('record_loan_repayment', {
-    p_loan_id: loan.id,
-    p_amount: amount,
-    p_paid_on: paidOn,
-  });
-
-  if (!rpcRes.error && rpcRes.data) {
-    const d = rpcRes.data as {
-      interest_part: number;
-      principal_part: number;
-      new_balance: number;
-      status: string;
-    };
-    return {
-      interestDue: split.interestDue,
-      interestPart: Number(d.interest_part),
-      principalPart: Number(d.principal_part),
-      appliedAmount: Number(d.interest_part) + Number(d.principal_part),
-      newBalance: Number(d.new_balance),
-      shouldClose: d.status === 'closed',
-    };
-  }
-
-  // Fallback direct insert (DB trigger trg_sync_loan_status_on_repayment closes loan at 0)
-  const { error: insertErr } = await supabase.from('loan_repayments').insert({
+  // Insert exact split (computed from historical entry-date balance or edited by admin)
+  const payload = {
     loan_id: loan.id,
-    amount: split.appliedAmount,
-    principal_part: split.principalPart,
-    interest_part: split.interestPart,
-    paid_on: paidOn,
-  });
+    amount: appliedAmount,
+    principal_part: principalPart,
+    interest_part: interestPart,
+    paid_on: input.paidOn,
+    note,
+  };
+
+  let { error: insertErr } = await supabase.from('loan_repayments').insert(payload);
+  if (insertErr && insertErr.message.includes('note')) {
+    const { note: _unused, ...fallback } = payload;
+    void _unused;
+    const retry = await supabase.from('loan_repayments').insert(fallback);
+    insertErr = retry.error;
+  }
 
   if (insertErr) throw new Error(insertErr.message);
 
-  if (split.shouldClose) {
-    await supabase
-      .from('loans')
-      .update({ status: 'closed' })
-      .eq('id', loan.id)
-      .eq('group_id', groupId);
-  }
+  const isClosed = await syncLoanStatusAfterChange(
+    loan.id,
+    loan.principal,
+    loan.disbursements,
+    groupId,
+    false,
+  );
 
-  return split;
+  return {
+    interestDue: interestPart,
+    interestPart,
+    principalPart,
+    appliedAmount,
+    newBalance: isClosed ? 0 : newBalance,
+    shouldClose: isClosed,
+  };
 }
 
+export async function updateRepayment(
+  loan: EnrichedLoan,
+  repaymentId: string,
+  input: RepaymentInput,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<boolean> {
+  const principalPart = Math.max(0, roundMoney(input.principalPart));
+  const interestPart = Math.max(0, roundMoney(input.interestPart));
+  const amount = roundMoney(principalPart + interestPart);
+
+  if (amount <= 0) {
+    throw new Error('Repayment amount must be greater than zero');
+  }
+
+  const note = (input.note ?? '').trim();
+
+  if (isDemoMode) {
+    const reps = loadDemoList(DEMO_REPAYMENTS_KEY, INITIAL_DEMO_REPAYMENTS);
+    const updated = reps.map((r) =>
+      r.id === repaymentId
+        ? {
+            ...r,
+            amount,
+            principal_part: principalPart,
+            interest_part: interestPart,
+            paid_on: input.paidOn,
+            note,
+          }
+        : r,
+    );
+    saveDemoList(DEMO_REPAYMENTS_KEY, updated);
+    return syncLoanStatusAfterChange(loan.id, loan.principal, loan.disbursements, groupId, true);
+  }
+
+  if (!supabase || !groupId) throw new Error('Not connected to a group');
+
+  const payload = {
+    amount,
+    principal_part: principalPart,
+    interest_part: interestPart,
+    paid_on: input.paidOn,
+    note,
+  };
+
+  let { error } = await supabase
+    .from('loan_repayments')
+    .update(payload)
+    .eq('id', repaymentId)
+    .eq('loan_id', loan.id);
+
+  if (error && error.message.includes('note')) {
+    const { note: _unused, ...fallback } = payload;
+    void _unused;
+    const retry = await supabase
+      .from('loan_repayments')
+      .update(fallback)
+      .eq('id', repaymentId)
+      .eq('loan_id', loan.id);
+    error = retry.error;
+  }
+
+  if (error) throw new Error(error.message);
+
+  return syncLoanStatusAfterChange(loan.id, loan.principal, loan.disbursements, groupId, false);
+}
+
+export async function deleteRepayment(
+  loan: EnrichedLoan,
+  repaymentId: string,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<boolean> {
+  if (isDemoMode) {
+    const reps = loadDemoList(DEMO_REPAYMENTS_KEY, INITIAL_DEMO_REPAYMENTS);
+    saveDemoList(
+      DEMO_REPAYMENTS_KEY,
+      reps.filter((r) => r.id !== repaymentId),
+    );
+    return syncLoanStatusAfterChange(loan.id, loan.principal, loan.disbursements, groupId, true);
+  }
+
+  if (!supabase || !groupId) throw new Error('Not connected to a group');
+
+  const { error } = await supabase
+    .from('loan_repayments')
+    .delete()
+    .eq('id', repaymentId)
+    .eq('loan_id', loan.id);
+
+  if (error) throw new Error(error.message);
+
+  return syncLoanStatusAfterChange(loan.id, loan.principal, loan.disbursements, groupId, false);
+}

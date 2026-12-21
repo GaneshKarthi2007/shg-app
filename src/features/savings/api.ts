@@ -81,7 +81,7 @@ export async function fetchSavingsSheet(
       .order('meeting_date', { ascending: false }),
     supabase
       .from('members')
-      .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4')
+      .select('*')
       .eq('group_id', groupId)
       .eq('status', 'active')
       .order('name_en', { ascending: true }),

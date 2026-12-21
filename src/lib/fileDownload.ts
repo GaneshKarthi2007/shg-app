@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { suppressNextAppLock } from './deviceSso';
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -35,6 +36,7 @@ export async function saveExportFile(
     });
 
     try {
+      suppressNextAppLock(60_000);
       await Share.share({
         title: filename,
         url: writeResult.uri,
@@ -42,6 +44,8 @@ export async function saveExportFile(
       });
     } catch {
       // User dismissed share sheet — file is still saved in Documents/SHG-Reports
+    } finally {
+      suppressNextAppLock(1_500);
     }
 
     return { savedPath: `Documents/${relativePath}`, native: true };

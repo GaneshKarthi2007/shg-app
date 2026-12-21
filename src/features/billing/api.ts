@@ -198,8 +198,11 @@ export async function submitMemberBill(
     if (isDemoMode) {
       await recordRepayment(
         input.activeLoan,
-        totalLoanRepayment,
-        input.billedOn,
+        {
+          principalPart: loanPrincipalAmount,
+          interestPart: loanInterestAmount,
+          paidOn: input.billedOn,
+        },
         effectiveGroupId,
         true,
       );

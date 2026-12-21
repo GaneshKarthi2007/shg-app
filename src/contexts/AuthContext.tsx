@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { INITIAL_DEMO_GROUP } from '../lib/demoData';
+import { markFreshSignInUnlocked } from '../lib/deviceSso';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { APP_VERSION, shouldForceRelogin } from '../lib/version';
 import type { Group, Profile, UserRole } from '../types/database';
@@ -210,6 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (nextRole: UserRole) => {
       setDemoRole(nextRole);
       markLoggedInForCurrentVersion();
+      markFreshSignInUnlocked();
       setVersionUpdateRelogin(false);
       setDemoSignedIn(true);
     },
@@ -222,6 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return { error: error.message };
       markLoggedInForCurrentVersion();
+      markFreshSignInUnlocked();
       setVersionUpdateRelogin(false);
       return { error: null };
     },
@@ -241,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const needsConfirmation = !data.session;
       if (!needsConfirmation) {
         markLoggedInForCurrentVersion();
+        markFreshSignInUnlocked();
         setVersionUpdateRelogin(false);
       }
       return { error: null, needsConfirmation };

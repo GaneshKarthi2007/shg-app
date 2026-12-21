@@ -59,6 +59,7 @@ export function App() {
                 <Route path="savings" element={<SavingsPage />} />
                 <Route path="loans" element={<LoansPage />} />
                 <Route path="loans/new" element={<LoanFormPage />} />
+                <Route path="loans/:id/edit" element={<LoanFormPage />} />
                 <Route path="meetings" element={<MeetingsPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />

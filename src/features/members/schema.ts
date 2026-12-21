@@ -1,6 +1,18 @@
 import { z } from 'zod';
 
 export const memberFormSchema = z.object({
+  member_no: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z.number().int().min(1, 'validation.positiveAmount').max(9999, 'validation.tooLarge').optional(),
+  ),
+  index_page: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z.number().int().min(1, 'validation.positiveAmount').max(9999, 'validation.tooLarge').optional(),
+  ),
+  ledger_page: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z.number().int().min(1, 'validation.positiveAmount').max(9999, 'validation.tooLarge').optional(),
+  ),
   name_ta: z.string().trim().min(1, 'validation.required'),
   name_en: z.string().trim().min(1, 'validation.required'),
   phone: z

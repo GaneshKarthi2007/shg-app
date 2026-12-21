@@ -95,12 +95,19 @@ export function splitReducingBalanceRepayment(
 
 /**
  * Computes current loan balance and repayment progress from a list of repayments.
+ * If disbursements are provided and non-empty, total principal is summed from them
+ * (supporting top-up loans in a single running ledger).
  */
 export function computeLoanBalance(
   principal: number,
   repayments: Array<{ principal_part: number; interest_part: number }>,
+  disbursements?: Array<{ amount: number }>,
 ): LoanBalanceSummary {
-  const cleanPrincipal = Math.max(0, roundMoney(Number(principal)));
+  const disbursedTotal =
+    disbursements && disbursements.length > 0
+      ? disbursements.reduce((sum, d) => sum + (Number(d.amount) || 0), 0)
+      : Number(principal);
+  const cleanPrincipal = Math.max(0, roundMoney(disbursedTotal));
   let repaidPrincipal = 0;
   let repaidInterest = 0;
 
@@ -127,6 +134,100 @@ export function computeLoanBalance(
     remainingBalance,
     progressPct,
     isClosed,
+  };
+}
+
+/**
+ * Calculates the historical principal balance BEFORE `entryDate` (YYYY-MM-DD),
+ * so re-entering or editing a past/middle repayment calculates monthly interest
+ * from the previous-month balance as of that entry date rather than the latest balance.
+ *
+ * Top-up rule:
+ * - If any disbursement exists strictly before `entryDate`, only disbursements `< entryDate`
+ *   count (so a same-day interest payment before a top-up uses the prior balance).
+ * - If NO disbursement exists before `entryDate` (e.g., first repayment paid on the same
+ *   date the loan was issued), disbursements `<= entryDate` are included.
+ * - Repayments strictly before `entryDate` (`paid_on < entryDate`) reduce the balance.
+ *   `excludeRepaymentId` ignores the row currently being edited.
+ */
+export function calculateBalanceBeforeDate(
+  principal: number,
+  disbursements: Array<{ amount: number; disbursed_on: string }>,
+  repayments: Array<{ id?: string; principal_part: number; paid_on: string }>,
+  entryDate: string,
+  excludeRepaymentId?: string,
+): number {
+  const cleanDate = entryDate.slice(0, 10);
+  let baseDisbursed = 0;
+
+  if (disbursements.length > 0) {
+    const strictlyPrior = disbursements
+      .filter((d) => d.disbursed_on.slice(0, 10) < cleanDate)
+      .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+
+    if (strictlyPrior > 0) {
+      baseDisbursed = strictlyPrior;
+    } else {
+      baseDisbursed = disbursements
+        .filter((d) => d.disbursed_on.slice(0, 10) <= cleanDate)
+        .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    }
+  } else {
+    baseDisbursed = Number(principal) || 0;
+  }
+
+  const priorRepaid = repayments
+    .filter((r) => {
+      if (excludeRepaymentId && r.id === excludeRepaymentId) return false;
+      return r.paid_on.slice(0, 10) < cleanDate;
+    })
+    .reduce((sum, r) => sum + (Number(r.principal_part) || 0), 0);
+
+  return Math.max(0, roundMoney(baseDisbursed - priorRepaid));
+}
+
+/**
+ * Splits a repayment entered for a specific historical `entryDate`:
+ * - Interest due is based on `interestBaseBalance` (previous-month balance on `entryDate`).
+ * - Principal cap and auto-close check are based on `currentOutstandingBalance`.
+ */
+export function splitHistoricalRepayment(
+  interestBaseBalance: number,
+  currentOutstandingBalance: number,
+  annualInterestPct: number,
+  paymentAmount: number,
+): RepaymentSplit {
+  const histBal = Math.max(0, roundMoney(interestBaseBalance));
+  const curBal = Math.max(0, roundMoney(currentOutstandingBalance));
+  const rawPayment = Math.max(0, roundMoney(paymentAmount));
+
+  if (curBal <= 0 || rawPayment <= 0) {
+    return {
+      interestDue: 0,
+      interestPart: 0,
+      principalPart: 0,
+      appliedAmount: 0,
+      newBalance: curBal,
+      shouldClose: curBal <= 0.01,
+    };
+  }
+
+  const interestDue = calculateMonthlyInterest(histBal, annualInterestPct);
+  const interestPart = Math.min(rawPayment, interestDue);
+  const remainingForPrincipal = Math.max(0, roundMoney(rawPayment - interestPart));
+  const principalPart = Math.min(curBal, remainingForPrincipal);
+  const appliedAmount = roundMoney(interestPart + principalPart);
+  const rawNewBalance = Math.max(0, roundMoney(curBal - principalPart));
+  const shouldClose = rawNewBalance <= 0.01;
+  const newBalance = shouldClose ? 0 : rawNewBalance;
+
+  return {
+    interestDue,
+    interestPart,
+    principalPart,
+    appliedAmount,
+    newBalance,
+    shouldClose,
   };
 }
 

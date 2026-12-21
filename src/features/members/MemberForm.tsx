@@ -61,6 +61,55 @@ export function MemberForm({
   return (
     <Card>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        {/* Notebook Member ID & Pages */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <label className="block space-y-1">
+            <BilingualText
+              i18nKey="members.memberNo"
+              primaryClassName="text-xs font-semibold text-ink-primary"
+              secondaryClassName="text-[10px]"
+            />
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              placeholder="1"
+              {...form.register('member_no')}
+              className="min-h-[46px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm font-bold tabular-nums text-ink-primary"
+            />
+          </label>
+          <label className="block space-y-1">
+            <BilingualText
+              i18nKey="members.indexPage"
+              primaryClassName="text-xs font-semibold text-ink-primary"
+              secondaryClassName="text-[10px]"
+            />
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              placeholder="2"
+              {...form.register('index_page')}
+              className="min-h-[46px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm tabular-nums text-ink-primary"
+            />
+          </label>
+          <label className="block space-y-1">
+            <BilingualText
+              i18nKey="members.ledgerPage"
+              primaryClassName="text-xs font-semibold text-ink-primary"
+              secondaryClassName="text-[10px]"
+            />
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              placeholder="150"
+              {...form.register('ledger_page')}
+              className="min-h-[46px] w-full rounded-xl border border-surface-border bg-white px-3 text-sm tabular-nums text-ink-primary"
+            />
+          </label>
+        </div>
+
         <label className="block space-y-1">
           <BilingualText
             i18nKey="members.nameTa"

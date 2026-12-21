@@ -4,9 +4,13 @@ import {
   approveLoanRequest,
   createLoan,
   deleteLoan,
+  deleteRepayment,
   fetchLoansWithDetails,
   recordRepayment,
+  updateLoan,
+  updateRepayment,
   type EnrichedLoan,
+  type RepaymentInput,
 } from './api';
 import type { LoanFormValues } from './schema';
 
@@ -39,6 +43,17 @@ export function useCreateLoan() {
   });
 }
 
+export function useUpdateLoan() {
+  const queryClient = useQueryClient();
+  const { group, isDemoMode } = useAuth();
+
+  return useMutation({
+    mutationFn: (input: { loanId: string; values: LoanFormValues }) =>
+      updateLoan(input.loanId, input.values, group?.id ?? null, isDemoMode),
+    onSuccess: () => invalidateLoanRelated(queryClient),
+  });
+}
+
 export function useApproveLoan() {
   const queryClient = useQueryClient();
   const { group, isDemoMode } = useAuth();
@@ -66,9 +81,40 @@ export function useRecordRepayment() {
   const { group, isDemoMode } = useAuth();
 
   return useMutation({
-    mutationFn: (input: { loan: EnrichedLoan; amount: number; paidOn: string }) =>
-      recordRepayment(input.loan, input.amount, input.paidOn, group?.id ?? null, isDemoMode),
+    mutationFn: (input: { loan: EnrichedLoan; repayment: RepaymentInput }) =>
+      recordRepayment(input.loan, input.repayment, group?.id ?? null, isDemoMode),
     onSuccess: () => invalidateLoanRelated(queryClient),
   });
 }
 
+export function useUpdateRepayment() {
+  const queryClient = useQueryClient();
+  const { group, isDemoMode } = useAuth();
+
+  return useMutation({
+    mutationFn: (input: {
+      loan: EnrichedLoan;
+      repaymentId: string;
+      repayment: RepaymentInput;
+    }) =>
+      updateRepayment(
+        input.loan,
+        input.repaymentId,
+        input.repayment,
+        group?.id ?? null,
+        isDemoMode,
+      ),
+    onSuccess: () => invalidateLoanRelated(queryClient),
+  });
+}
+
+export function useDeleteRepayment() {
+  const queryClient = useQueryClient();
+  const { group, isDemoMode } = useAuth();
+
+  return useMutation({
+    mutationFn: (input: { loan: EnrichedLoan; repaymentId: string }) =>
+      deleteRepayment(input.loan, input.repaymentId, group?.id ?? null, isDemoMode),
+    onSuccess: () => invalidateLoanRelated(queryClient),
+  });
+}

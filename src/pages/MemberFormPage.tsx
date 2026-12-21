@@ -68,6 +68,9 @@ export function MemberFormPage() {
   const defaultJoinedDate = `${currentYearMonth}-10`;
   const defaultValues: MemberFormValues = isEdit && passbook
     ? {
+        member_no: passbook.member.member_no ?? undefined,
+        index_page: passbook.member.index_page ?? undefined,
+        ledger_page: passbook.member.ledger_page ?? undefined,
         name_ta: passbook.member.name_ta,
         name_en: passbook.member.name_en,
         phone: passbook.member.phone,
@@ -79,6 +82,9 @@ export function MemberFormPage() {
         bulk_upto_month: currentYearMonth,
       }
     : {
+        member_no: undefined,
+        index_page: undefined,
+        ledger_page: undefined,
         name_ta: '',
         name_en: '',
         phone: '',

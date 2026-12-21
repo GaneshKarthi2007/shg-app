@@ -25,6 +25,9 @@ export interface Profile {
 export interface Member {
   id: string;
   group_id: string;
+  member_no?: number | null;
+  index_page?: number | null;
+  ledger_page?: number | null;
   name_ta: string;
   name_en: string;
   phone: string;
@@ -72,6 +75,15 @@ export interface Loan {
   updated_at?: string;
 }
 
+export interface LoanDisbursement {
+  id: string;
+  loan_id: string;
+  amount: number;
+  disbursed_on: string;
+  note?: string;
+  created_at?: string;
+}
+
 export interface LoanRepayment {
   id: string;
   loan_id: string;
@@ -79,6 +91,7 @@ export interface LoanRepayment {
   principal_part: number;
   interest_part: number;
   paid_on: string;
+  note?: string;
   created_at?: string;
 }
 

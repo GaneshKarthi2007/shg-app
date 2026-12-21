@@ -1,42 +1,61 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Lock, Save } from 'lucide-react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
 import { IndianDateInput } from '../components/ui/IndianDateInput';
-import { Card, LoadingState } from '../components/ui/States';
+import { Card, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
-import { useCreateLoan } from '../features/loans/hooks';
+import { useCreateLoan, useLoans, useUpdateLoan } from '../features/loans/hooks';
 import { loanFormSchema, type LoanFormValues } from '../features/loans/schema';
 import { useMembers } from '../features/members/hooks';
 import { formatINR } from '../lib/format';
 import { generateReducingBalanceSchedule } from '../lib/interest';
 
 export function LoanFormPage() {
+  const { id } = useParams<{ id: string }>();
+  const isEdit = Boolean(id);
   const { i18n, t } = useTranslation();
   const navigate = useNavigate();
   const { group, isAdmin } = useAuth();
-  const { data: members = [], isLoading } = useMembers();
+  const { data: members = [], isLoading: membersLoading } = useMembers();
+  const { data: loans = [], isLoading: loansLoading } = useLoans();
   const createMutation = useCreateLoan();
+  const updateMutation = useUpdateLoan();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isTamil = i18n.language !== 'en';
   const today = new Date().toISOString().slice(0, 10);
+  const editingLoan = isEdit ? loans.find((l) => l.id === id) ?? null : null;
 
   const form = useForm<LoanFormValues>({
     resolver: zodResolver(loanFormSchema) as Resolver<LoanFormValues>,
     defaultValues: {
       member_id: '',
       principal: 10000,
-      interest_pct: group?.default_interest_pct ?? 12,
+      interest_pct: group?.default_interest_pct ?? 24,
       term_months: 10,
       issued_on: today,
       status: 'active',
       purpose: '',
     },
   });
+
+  useEffect(() => {
+    if (editingLoan) {
+      form.reset({
+        member_id: editingLoan.member_id,
+        principal: Number(editingLoan.principal),
+        interest_pct: Number(editingLoan.interest_pct),
+        term_months: Number(editingLoan.term_months),
+        issued_on: editingLoan.issued_on,
+        status: editingLoan.status === 'closed' ? 'active' : editingLoan.status,
+        purpose: editingLoan.purpose ?? '',
+      });
+    }
+  }, [editingLoan, form]);
 
   const principal = Number(form.watch('principal')) || 0;
   const interestPct = Number(form.watch('interest_pct')) || 0;
@@ -65,12 +84,23 @@ export function LoanFormPage() {
     );
   }
 
-  if (isLoading) return <LoadingState />;
+  if (membersLoading || (isEdit && loansLoading)) return <LoadingState />;
+  if (isEdit && !editingLoan) {
+    return <ErrorState messageKey="loans.emptyTab" onRetry={() => navigate('/loans')} />;
+  }
 
   const onSubmit = async (values: LoanFormValues) => {
     setErrorMessage(null);
     try {
-      await createMutation.mutateAsync(values);
+      if (isEdit && id) {
+        const finalValues: LoanFormValues =
+          editingLoan?.status === 'closed'
+            ? { ...values, status: editingLoan.status === 'closed' ? 'active' : values.status }
+            : values;
+        await updateMutation.mutateAsync({ loanId: id, values: finalValues });
+      } else {
+        await createMutation.mutateAsync(values);
+      }
       navigate('/loans');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : t('common.error'));
@@ -81,7 +111,7 @@ export function LoanFormPage() {
     <div className="space-y-4">
       <BilingualText
         as="h1"
-        i18nKey="loans.newLoan"
+        i18nKey={isEdit ? 'loans.editLoan' : 'loans.newLoan'}
         primaryClassName="text-xl font-bold text-ink-primary"
         secondaryClassName="text-xs"
       />
@@ -99,9 +129,10 @@ export function LoanFormPage() {
             >
               <option value="">{t('loans.chooseMemberPlaceholder')}</option>
               {members
-                .filter((m) => m.status === 'active')
+                .filter((m) => m.status === 'active' || m.id === editingLoan?.member_id)
                 .map((m) => (
                   <option key={m.id} value={m.id}>
+                    {m.member_no ? `#${m.member_no} ` : ''}
                     {isTamil ? `${m.name_ta} (${m.name_en})` : m.name_en}
                   </option>
                 ))}
@@ -258,12 +289,16 @@ export function LoanFormPage() {
             </button>
             <button
               type="submit"
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || updateMutation.isPending}
               className="flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-brand text-sm font-semibold text-white active:bg-brand-dark disabled:opacity-60"
             >
               <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
               <BilingualText
-                i18nKey={createMutation.isPending ? 'common.saving' : 'common.save'}
+                i18nKey={
+                  createMutation.isPending || updateMutation.isPending
+                    ? 'common.saving'
+                    : 'common.save'
+                }
                 secondaryClassName="text-white/90"
                 compact
               />
@@ -274,4 +309,3 @@ export function LoanFormPage() {
     </div>
   );
 }
-

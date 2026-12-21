@@ -7,10 +7,11 @@ import {
   INITIAL_DEMO_REPAYMENTS,
   INITIAL_DEMO_SAVINGS,
 } from '../../lib/demoData';
-import { supabase } from '../../lib/supabase';
+import { fetchAllRows, supabase } from '../../lib/supabase';
 import type {
   Attendance,
   Loan,
+  LoanDisbursement,
   LoanRepayment,
   Meeting,
   Member,
@@ -27,6 +28,7 @@ export interface MemberSummary extends Member {
 }
 
 export interface MemberLoanDetail extends Loan {
+  disbursements: LoanDisbursement[];
   repayments: LoanRepayment[];
   repaidPrincipal: number;
   repaidInterest: number;
@@ -68,10 +70,24 @@ function saveDemoMembers(members: Member[]): void {
   }
 }
 
+function sortMembers(list: Member[]): Member[] {
+  return [...list].sort((a, b) => {
+    const aNo = a.member_no ?? Number.MAX_SAFE_INTEGER;
+    const bNo = b.member_no ?? Number.MAX_SAFE_INTEGER;
+    if (aNo !== bNo) return aNo - bNo;
+    return a.name_en.localeCompare(b.name_en);
+  });
+}
+
 export function computeLoanRemaining(
   loan: Loan,
   repayments: LoanRepayment[],
+  disbursements?: LoanDisbursement[],
 ): { repaidPrincipal: number; repaidInterest: number; remainingBalance: number } {
+  const totalPrincipal =
+    disbursements && disbursements.length > 0
+      ? disbursements.reduce((sum, d) => sum + Number(d.amount), 0)
+      : Number(loan.principal);
   let repaidPrincipal = 0;
   let repaidInterest = 0;
   for (const r of repayments) {
@@ -82,7 +98,7 @@ export function computeLoanRemaining(
   }
   const remainingBalance = Math.max(
     0,
-    Math.round((Number(loan.principal) - repaidPrincipal) * 100) / 100,
+    Math.round((totalPrincipal - repaidPrincipal) * 100) / 100,
   );
   return { repaidPrincipal, repaidInterest, remainingBalance };
 }
@@ -95,6 +111,7 @@ export async function fetchMembersWithSummary(
   let savings: SavingsEntry[] = [];
   let loans: Loan[] = [];
   let repayments: LoanRepayment[] = [];
+  let disbursements: LoanDisbursement[] = [];
 
   if (isDemoMode) {
     members = loadDemoMembers();
@@ -103,41 +120,62 @@ export async function fetchMembersWithSummary(
     repayments = loadDemoList('shg_demo_repayments_v1', INITIAL_DEMO_REPAYMENTS);
   } else {
     if (!supabase || !groupId) return [];
-    const [membersRes, savingsRes, loansRes] = await Promise.all([
-      supabase
-        .from('members')
-        .select('*')
-        .eq('group_id', groupId)
-        .order('name_en', { ascending: true }),
-      supabase
-        .from('savings')
-        .select('id, group_id, member_id, meeting_id, amount, paid_on')
-        .eq('group_id', groupId),
-      supabase
-        .from('loans')
-        .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
-        .eq('group_id', groupId),
+    const client = supabase;
+
+    // Use paginated fetchAllRows() so Supabase's 1,000-row PostgREST cap never truncates totals!
+    const [membersData, savingsData, loansData] = await Promise.all([
+      fetchAllRows<Member>((from, to) =>
+        client
+          .from('members')
+          .select('*')
+          .eq('group_id', groupId)
+          .order('name_en', { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllRows<SavingsEntry>((from, to) =>
+        client
+          .from('savings')
+          .select('id, group_id, member_id, meeting_id, amount, paid_on')
+          .eq('group_id', groupId)
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllRows<Loan>((from, to) =>
+        client
+          .from('loans')
+          .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
+          .eq('group_id', groupId)
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
     ]);
 
-    if (membersRes.error) throw new Error(membersRes.error.message);
-    if (savingsRes.error) throw new Error(savingsRes.error.message);
-    if (loansRes.error) throw new Error(loansRes.error.message);
-
-    members = (membersRes.data ?? []) as Member[];
-    savings = (savingsRes.data ?? []) as SavingsEntry[];
-    loans = (loansRes.data ?? []) as Loan[];
+    members = membersData;
+    savings = savingsData;
+    loans = loansData;
 
     const activeLoanIds = loans
       .filter((loan) => loan.status === 'active')
       .map((loan) => loan.id);
 
     if (activeLoanIds.length > 0) {
-      const repRes = await supabase
-        .from('loan_repayments')
-        .select('id, loan_id, amount, principal_part, interest_part, paid_on')
-        .in('loan_id', activeLoanIds);
-      if (repRes.error) throw new Error(repRes.error.message);
-      repayments = (repRes.data ?? []) as LoanRepayment[];
+      const [repData, disbData] = await Promise.all([
+        fetchAllRows<LoanRepayment>((from, to) =>
+          client
+            .from('loan_repayments')
+            .select('id, loan_id, amount, principal_part, interest_part, paid_on')
+            .in('loan_id', activeLoanIds)
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        client
+          .from('loan_disbursements')
+          .select('id, loan_id, amount, disbursed_on, note')
+          .in('loan_id', activeLoanIds)
+          .then((res) => (res.error ? [] : ((res.data ?? []) as LoanDisbursement[]))),
+      ]);
+      repayments = repData;
+      disbursements = disbData;
     }
   }
 
@@ -149,10 +187,21 @@ export async function fetchMembersWithSummary(
     );
   }
 
+  const disbByLoan = new Map<string, LoanDisbursement[]>();
+  for (const d of disbursements) {
+    const arr = disbByLoan.get(d.loan_id) ?? [];
+    arr.push(d);
+    disbByLoan.set(d.loan_id, arr);
+  }
+
   const loanDueByMember = new Map<string, number>();
   for (const loan of loans) {
     if (loan.status !== 'active') continue;
-    const { remainingBalance } = computeLoanRemaining(loan, repayments);
+    const { remainingBalance } = computeLoanRemaining(
+      loan,
+      repayments,
+      disbByLoan.get(loan.id),
+    );
     if (remainingBalance > 0.01) {
       loanDueByMember.set(
         loan.member_id,
@@ -161,12 +210,12 @@ export async function fetchMembersWithSummary(
     }
   }
 
-  return members.map((member) => {
+  return sortMembers(members).map((member) => {
     const activeLoanBalance = loanDueByMember.get(member.id) ?? 0;
     return {
       ...member,
-      totalSavings: savingsByMember.get(member.id) ?? 0,
-      activeLoanBalance,
+      totalSavings: Math.round((savingsByMember.get(member.id) ?? 0) * 100) / 100,
+      activeLoanBalance: Math.round(activeLoanBalance * 100) / 100,
       hasLoanDue: activeLoanBalance > 0.01,
     };
   });
@@ -181,6 +230,7 @@ export async function fetchMemberPassbook(
   let savings: SavingsEntry[] = [];
   let loans: Loan[] = [];
   let repayments: LoanRepayment[] = [];
+  let disbursements: LoanDisbursement[] = [];
   let meetings: Meeting[] = [];
   let attendance: Attendance[] = [];
 
@@ -201,58 +251,80 @@ export async function fetchMemberPassbook(
     attendance = INITIAL_DEMO_ATTENDANCE.filter((a) => a.member_id === memberId);
   } else {
     if (!supabase || !groupId) return null;
-    const [memberRes, savingsRes, loansRes, meetingsRes, attendanceRes] =
+    const client = supabase;
+    const [memberRes, savingsData, loansData, meetingsData, attendanceData] =
       await Promise.all([
-        supabase
+        client
           .from('members')
           .select('*')
           .eq('id', memberId)
           .eq('group_id', groupId)
           .maybeSingle(),
-        supabase
-          .from('savings')
-          .select('id, group_id, member_id, meeting_id, amount, paid_on')
-          .eq('member_id', memberId)
-          .eq('group_id', groupId)
-          .order('paid_on', { ascending: false }),
-        supabase
-          .from('loans')
-          .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
-          .eq('member_id', memberId)
-          .eq('group_id', groupId)
-          .order('issued_on', { ascending: false }),
-        supabase
-          .from('meetings')
-          .select('id, group_id, meeting_date, venue, minutes')
-          .eq('group_id', groupId),
-        supabase
-          .from('attendance')
-          .select('id, meeting_id, member_id, present')
-          .eq('member_id', memberId),
+        fetchAllRows<SavingsEntry>((from, to) =>
+          client
+            .from('savings')
+            .select('id, group_id, member_id, meeting_id, amount, paid_on')
+            .eq('member_id', memberId)
+            .eq('group_id', groupId)
+            .order('paid_on', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        fetchAllRows<Loan>((from, to) =>
+          client
+            .from('loans')
+            .select('id, group_id, member_id, principal, interest_pct, term_months, issued_on, status, purpose')
+            .eq('member_id', memberId)
+            .eq('group_id', groupId)
+            .order('issued_on', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        fetchAllRows<Meeting>((from, to) =>
+          client
+            .from('meetings')
+            .select('id, group_id, meeting_date, venue, minutes')
+            .eq('group_id', groupId)
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        fetchAllRows<Attendance>((from, to) =>
+          client
+            .from('attendance')
+            .select('id, meeting_id, member_id, present')
+            .eq('member_id', memberId)
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
       ]);
 
     if (memberRes.error) throw new Error(memberRes.error.message);
     if (!memberRes.data) return null;
-    if (savingsRes.error) throw new Error(savingsRes.error.message);
-    if (loansRes.error) throw new Error(loansRes.error.message);
-    if (meetingsRes.error) throw new Error(meetingsRes.error.message);
-    if (attendanceRes.error) throw new Error(attendanceRes.error.message);
 
     member = memberRes.data as Member;
-    savings = (savingsRes.data ?? []) as SavingsEntry[];
-    loans = (loansRes.data ?? []) as Loan[];
-    meetings = (meetingsRes.data ?? []) as Meeting[];
-    attendance = (attendanceRes.data ?? []) as Attendance[];
+    savings = savingsData;
+    loans = loansData;
+    meetings = meetingsData;
+    attendance = attendanceData;
 
     const loanIds = loans.map((l) => l.id);
     if (loanIds.length > 0) {
-      const repRes = await supabase
-        .from('loan_repayments')
-        .select('id, loan_id, amount, principal_part, interest_part, paid_on')
-        .in('loan_id', loanIds)
-        .order('paid_on', { ascending: false });
+      const [repRes, disbData] = await Promise.all([
+        client
+          .from('loan_repayments')
+          .select('*')
+          .in('loan_id', loanIds)
+          .order('paid_on', { ascending: false }),
+        client
+          .from('loan_disbursements')
+          .select('*')
+          .in('loan_id', loanIds)
+          .order('disbursed_on', { ascending: true })
+          .then((res) => (res.error ? [] : ((res.data ?? []) as LoanDisbursement[]))),
+      ]);
       if (repRes.error) throw new Error(repRes.error.message);
       repayments = (repRes.data ?? []) as LoanRepayment[];
+      disbursements = disbData;
     }
   }
 
@@ -271,10 +343,14 @@ export async function fetchMemberPassbook(
     const loanRepayments = repayments
       .filter((r) => r.loan_id === loan.id)
       .sort((a, b) => b.paid_on.localeCompare(a.paid_on));
+    const loanDisb = disbursements
+      .filter((d) => d.loan_id === loan.id)
+      .sort((a, b) => a.disbursed_on.localeCompare(b.disbursed_on));
     const { repaidPrincipal, repaidInterest, remainingBalance } =
-      computeLoanRemaining(loan, loanRepayments);
+      computeLoanRemaining(loan, loanRepayments, loanDisb);
     return {
       ...loan,
+      disbursements: loanDisb,
       repayments: loanRepayments,
       repaidPrincipal,
       repaidInterest,
@@ -305,6 +381,10 @@ export async function createMember(
   isDemoMode: boolean,
 ): Promise<Member> {
   const payload = {
+    member_no: values.member_no && values.member_no > 0 ? Math.floor(values.member_no) : null,
+    index_page: values.index_page && values.index_page > 0 ? Math.floor(values.index_page) : null,
+    ledger_page:
+      values.ledger_page && values.ledger_page > 0 ? Math.floor(values.ledger_page) : null,
     name_ta: values.name_ta.trim(),
     name_en: values.name_en.trim(),
     phone: values.phone.trim(),
@@ -336,21 +416,38 @@ export async function createMember(
       group_id: groupId,
       ...payload,
     })
-    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, family_code, created_at, updated_at')
+    .select('*')
     .single();
 
   if (error) {
-    // Graceful fallback if migration 007 hasn't added family_code column yet
-    if (error.message.includes('family_code')) {
-      const { family_code: _unused, ...fallbackPayload } = payload;
-      void _unused;
+    // Graceful fallback if migrations 007/008 haven't been run yet
+    if (
+      error.message.includes('family_code') ||
+      error.message.includes('member_no') ||
+      error.message.includes('index_page') ||
+      error.message.includes('ledger_page')
+    ) {
+      const basePayload = {
+        name_ta: payload.name_ta,
+        name_en: payload.name_en,
+        phone: payload.phone,
+        joined_on: payload.joined_on,
+        status: payload.status,
+        id_last4: payload.id_last4,
+      };
       const retry = await supabase
         .from('members')
-        .insert({ group_id: groupId, ...fallbackPayload })
-        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+        .insert({ group_id: groupId, ...basePayload })
+        .select('*')
         .single();
       if (retry.error) throw new Error(retry.error.message);
-      return { ...(retry.data as Member), family_code: payload.family_code };
+      return {
+        ...(retry.data as Member),
+        member_no: payload.member_no,
+        index_page: payload.index_page,
+        ledger_page: payload.ledger_page,
+        family_code: payload.family_code,
+      };
     }
     throw new Error(error.message);
   }
@@ -364,6 +461,10 @@ export async function updateMember(
   isDemoMode: boolean,
 ): Promise<Member> {
   const payload = {
+    member_no: values.member_no && values.member_no > 0 ? Math.floor(values.member_no) : null,
+    index_page: values.index_page && values.index_page > 0 ? Math.floor(values.index_page) : null,
+    ledger_page:
+      values.ledger_page && values.ledger_page > 0 ? Math.floor(values.ledger_page) : null,
     name_ta: values.name_ta.trim(),
     name_en: values.name_en.trim(),
     phone: values.phone.trim(),
@@ -393,22 +494,39 @@ export async function updateMember(
     .update(payload)
     .eq('id', memberId)
     .eq('group_id', groupId)
-    .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, family_code, created_at, updated_at')
+    .select('*')
     .single();
 
   if (error) {
-    if (error.message.includes('family_code')) {
-      const { family_code: _unused, ...fallbackPayload } = payload;
-      void _unused;
+    if (
+      error.message.includes('family_code') ||
+      error.message.includes('member_no') ||
+      error.message.includes('index_page') ||
+      error.message.includes('ledger_page')
+    ) {
+      const basePayload = {
+        name_ta: payload.name_ta,
+        name_en: payload.name_en,
+        phone: payload.phone,
+        joined_on: payload.joined_on,
+        status: payload.status,
+        id_last4: payload.id_last4,
+      };
       const retry = await supabase
         .from('members')
-        .update(fallbackPayload)
+        .update(basePayload)
         .eq('id', memberId)
         .eq('group_id', groupId)
-        .select('id, group_id, name_ta, name_en, phone, joined_on, status, photo_url, id_last4, created_at, updated_at')
+        .select('*')
         .single();
       if (retry.error) throw new Error(retry.error.message);
-      return { ...(retry.data as Member), family_code: payload.family_code };
+      return {
+        ...(retry.data as Member),
+        member_no: payload.member_no,
+        index_page: payload.index_page,
+        ledger_page: payload.ledger_page,
+        family_code: payload.family_code,
+      };
     }
     throw new Error(error.message);
   }

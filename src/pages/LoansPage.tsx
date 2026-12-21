@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Pencil,
   Plus,
   Trash2,
   Wallet,
@@ -14,16 +16,18 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Card, EmptyState, ErrorState, LoadingState } from '../components/ui/States';
 import { useAuth } from '../contexts/AuthContext';
 import { RepaymentModal } from '../features/loans/RepaymentModal';
-import type { EnrichedLoan } from '../features/loans/api';
+import type { EnrichedLoan, RepaymentInput } from '../features/loans/api';
 import {
   useApproveLoan,
   useDeleteLoan,
+  useDeleteRepayment,
   useLoans,
   useRecordRepayment,
+  useUpdateRepayment,
 } from '../features/loans/hooks';
 import { formatINR, formatShortDate, localizeMixedText } from '../lib/format';
 import { calculateMonthlyInterest } from '../lib/interest';
-import type { LoanStatus } from '../types/database';
+import type { LoanRepayment, LoanStatus } from '../types/database';
 
 export function LoansPage() {
   const { i18n, t } = useTranslation();
@@ -35,9 +39,19 @@ export function LoansPage() {
   const approveMutation = useApproveLoan();
   const deleteMutation = useDeleteLoan();
   const repayMutation = useRecordRepayment();
+  const updateRepayMutation = useUpdateRepayment();
+  const deleteRepayMutation = useDeleteRepayment();
 
   const [tab, setTab] = useState<LoanStatus>('active');
   const [repayingLoan, setRepayingLoan] = useState<EnrichedLoan | null>(null);
+  const [editingRepayment, setEditingRepayment] = useState<{
+    loan: EnrichedLoan;
+    repayment: LoanRepayment;
+  } | null>(null);
+  const [deleteRepayTarget, setDeleteRepayTarget] = useState<{
+    loan: EnrichedLoan;
+    repaymentId: string;
+  } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [toastKey, setToastKey] = useState<string | null>(null);
@@ -62,15 +76,32 @@ export function LoansPage() {
     window.setTimeout(() => setToastKey(null), 3000);
   };
 
-  const handleRecordRepayment = async (amount: number, paidOn: string) => {
+  const handleRecordRepayment = async (input: RepaymentInput) => {
     if (!repayingLoan) return;
     const split = await repayMutation.mutateAsync({
       loan: repayingLoan,
-      amount,
-      paidOn,
+      repayment: input,
     });
     setRepayingLoan(null);
     showToast(split.shouldClose ? 'loans.loanClosedToast' : 'loans.repaymentSaved');
+  };
+
+  const handleUpdateRepayment = async (input: RepaymentInput) => {
+    if (!editingRepayment) return;
+    const isClosed = await updateRepayMutation.mutateAsync({
+      loan: editingRepayment.loan,
+      repaymentId: editingRepayment.repayment.id,
+      repayment: input,
+    });
+    setEditingRepayment(null);
+    showToast(isClosed ? 'loans.loanClosedToast' : 'loans.repaymentUpdated');
+  };
+
+  const handleConfirmDeleteRepayment = async () => {
+    if (!deleteRepayTarget) return;
+    await deleteRepayMutation.mutateAsync(deleteRepayTarget);
+    setDeleteRepayTarget(null);
+    showToast('loans.repaymentDeleted');
   };
 
   const handleApprove = async (loanId: string) => {
@@ -131,9 +162,11 @@ export function LoansPage() {
           </p>
         </div>
         <div className="text-right text-xs font-semibold text-brand-dark tabular-nums">
-          <p>{grouped.active.length} {t('loans.tabActive')}</p>
+          <p>
+            {grouped.active.length} {t('loans.tabActive')}
+          </p>
           <p className="mt-0.5 text-[11px] font-medium text-ink-secondary">
-            {grouped.requested.length} {t('loans.tabRequests')}
+            {grouped.closed.length} {t('loans.tabClosed')}
           </p>
         </div>
       </Card>
@@ -201,22 +234,40 @@ export function LoansPage() {
               loan.interest_pct,
             );
             const isExpanded = expandedId === loan.id;
+            const hasFlaggedRows = loan.repayments.some((r) =>
+              /balance:|check|2% of previous/i.test(r.note ?? ''),
+            );
 
             return (
               <Card key={loan.id} className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-base font-bold text-ink-primary">
-                      {memberName}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {loan.member?.member_no && (
+                        <span className="rounded-md bg-brand-light px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-brand-dark">
+                          #{loan.member.member_no}
+                        </span>
+                      )}
+                      <p className="truncate text-base font-bold text-ink-primary">
+                        {memberName}
+                      </p>
+                    </div>
                     {memberSub && (
                       <p className="truncate text-[11px] text-ink-muted">{memberSub}</p>
                     )}
                     <p className="mt-1 text-xs text-ink-secondary">
                       {formatShortDate(loan.issued_on, lang)} · {loan.interest_pct}% ·{' '}
-                      {loan.term_months} {t('loans.months')}
-                      {loan.purpose ? ` · ${localizeMixedText(loan.purpose, lang)}` : ''}
+                      {loan.member?.ledger_page
+                        ? `${t('members.ledShort')} ${loan.member.ledger_page} · `
+                        : ''}
+                      {loan.purpose ? localizeMixedText(loan.purpose, lang) : ''}
                     </p>
+                    {hasFlaggedRows && (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-status-warnBg px-2 py-0.5 text-[10px] font-semibold text-status-warn">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        {t('loans.needsReview')}
+                      </span>
+                    )}
                   </div>
 
                   <span
@@ -315,7 +366,7 @@ export function LoansPage() {
                     </button>
                   )}
 
-                  {loan.repayments.length > 0 && (
+                  {(loan.repayments.length > 0 || loan.disbursements.length > 0) && (
                     <button
                       type="button"
                       onClick={() => setExpandedId(isExpanded ? null : loan.id)}
@@ -331,6 +382,16 @@ export function LoansPage() {
                   )}
 
                   {isAdmin && (
+                    <Link
+                      to={`/loans/${loan.id}/edit`}
+                      aria-label={t('loans.editLoan')}
+                      className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border border-brand-border bg-brand-light text-brand-dark"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  )}
+
+                  {isAdmin && (
                     <button
                       type="button"
                       onClick={() => setDeleteTargetId(loan.id)}
@@ -342,25 +403,95 @@ export function LoansPage() {
                   )}
                 </div>
 
-                {isExpanded && loan.repayments.length > 0 && (
-                  <div className="divide-y divide-surface-border border-t border-surface-border pt-1">
-                    {loan.repayments.map((r) => (
-                      <div
-                        key={r.id}
-                        className="flex items-center justify-between gap-2 py-2 text-xs"
-                      >
-                        <span className="text-ink-secondary">
-                          {formatShortDate(r.paid_on, lang)}
-                        </span>
-                        <span className="tabular-nums text-ink-muted">
-                          {t('loans.principalPart')}: {formatINR(Number(r.principal_part))} ·{' '}
-                          {t('loans.interestPart')}: {formatINR(Number(r.interest_part))}
-                        </span>
-                        <span className="font-bold tabular-nums text-brand">
-                          {formatINR(Number(r.amount))}
-                        </span>
+                {isExpanded && (
+                  <div className="space-y-2 border-t border-surface-border pt-2">
+                    {loan.disbursements.length > 0 && (
+                      <div className="space-y-1 rounded-xl bg-brand-light/50 p-2.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-brand-dark">
+                          {t('loans.disbursementsTitle')}
+                        </p>
+                        {loan.disbursements.map((d) => (
+                          <div
+                            key={d.id}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="text-ink-secondary">
+                              {formatShortDate(d.disbursed_on, lang)}
+                              {d.note ? ` · ${d.note}` : ''}
+                            </span>
+                            <span className="font-bold tabular-nums text-brand-dark">
+                              +{formatINR(Number(d.amount))}
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+
+                    {loan.repayments.length > 0 && (
+                      <div className="divide-y divide-surface-border">
+                        {loan.repayments.map((r) => {
+                          const isFlag = /balance:|check|2% of previous/i.test(r.note ?? '');
+                          return (
+                            <div key={r.id} className="space-y-1 py-2">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <div className="min-w-0">
+                                  <span className="font-semibold text-ink-primary">
+                                    {formatShortDate(r.paid_on, lang)}
+                                  </span>
+                                  <p className="text-[11px] tabular-nums text-ink-muted">
+                                    {t('loans.principalPart')}: {formatINR(Number(r.principal_part))}{' '}
+                                    · {t('loans.interestPart')}: {formatINR(Number(r.interest_part))}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <span className="font-bold tabular-nums text-brand">
+                                    {formatINR(Number(r.amount))}
+                                  </span>
+                                  {isAdmin && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        aria-label={t('loans.editRepayment')}
+                                        onClick={() =>
+                                          setEditingRepayment({ loan, repayment: r })
+                                        }
+                                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-surface-border bg-white text-ink-secondary"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={t('common.delete')}
+                                        onClick={() =>
+                                          setDeleteRepayTarget({
+                                            loan,
+                                            repaymentId: r.id,
+                                          })
+                                        }
+                                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-status-danger/30 bg-status-dangerBg text-status-danger"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              {r.note && (
+                                <p
+                                  className={`rounded-lg px-2 py-1 text-[10px] font-medium ${
+                                    isFlag
+                                      ? 'bg-status-warnBg text-status-warn'
+                                      : 'bg-surface-muted text-ink-secondary'
+                                  }`}
+                                >
+                                  {r.note}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </Card>
@@ -379,6 +510,17 @@ export function LoansPage() {
         />
       )}
 
+      {editingRepayment && (
+        <RepaymentModal
+          key={editingRepayment.repayment.id}
+          loan={editingRepayment.loan}
+          editingRepayment={editingRepayment.repayment}
+          isSubmitting={updateRepayMutation.isPending}
+          onClose={() => setEditingRepayment(null)}
+          onSubmit={handleUpdateRepayment}
+        />
+      )}
+
       <ConfirmDialog
         open={Boolean(deleteTargetId)}
         titleKey="loans.deleteTitle"
@@ -386,6 +528,15 @@ export function LoansPage() {
         isBusy={deleteMutation.isPending}
         onCancel={() => setDeleteTargetId(null)}
         onConfirm={() => void handleConfirmDelete()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteRepayTarget)}
+        titleKey="loans.deleteRepaymentTitle"
+        messageKey="loans.deleteRepaymentMessage"
+        isBusy={deleteRepayMutation.isPending}
+        onCancel={() => setDeleteRepayTarget(null)}
+        onConfirm={() => void handleConfirmDeleteRepayment()}
       />
     </div>
   );
