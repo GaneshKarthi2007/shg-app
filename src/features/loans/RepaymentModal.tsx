@@ -3,6 +3,7 @@ import { CalendarClock, CheckCircle2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BilingualText } from '../../components/ui/BilingualText';
 import { IndianDateInput } from '../../components/ui/IndianDateInput';
+import { ShgLoaderOverlay } from '../../components/ui/ShgLoader';
 import { formatINR, formatShortDate } from '../../lib/format';
 import {
   calculateBalanceBeforeDate,
@@ -424,6 +425,7 @@ export function RepaymentModal({
           </div>
         </form>
       </div>
+      {isSubmitting && <ShgLoaderOverlay variant="coin" messageKey="common.saving" />}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import type { Group, Profile, UserRole } from '../types/database';
 const DEMO_GROUP_KEY = 'shg_demo_group_v1';
 const DEMO_ROLE_KEY = 'shg_demo_role_v1';
 const LAST_LOGIN_VERSION_KEY = 'shg_last_login_version';
+export const PRIMARY_ADMIN_EMAIL = 'slganesh413@gmail.com';
 
 interface AuthContextValue {
   user: User | null;
@@ -23,6 +24,7 @@ interface AuthContextValue {
   group: Group | null;
   role: UserRole;
   isAdmin: boolean;
+  isPrimaryAdmin: boolean;
   isAuthenticated: boolean;
   isDemoMode: boolean;
   isLoading: boolean;
@@ -338,6 +340,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const role: UserRole = isDemoMode ? demoRole : profile?.role ?? 'member';
   const isAdmin = role === 'admin';
+  const isPrimaryAdmin = isDemoMode
+    ? demoRole === 'admin'
+    : isAdmin && (user?.email ?? '').toLowerCase() === PRIMARY_ADMIN_EMAIL;
   const isAuthenticated = isDemoMode ? demoSignedIn : Boolean(user);
   const needsGroupSetup = !isDemoMode && Boolean(user) && !isLoading && !profile;
   const authEmail = isDemoMode
@@ -354,6 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         group,
         role,
         isAdmin,
+        isPrimaryAdmin,
         isAuthenticated,
         isDemoMode,
         isLoading,

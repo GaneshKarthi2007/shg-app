@@ -235,6 +235,56 @@ export function MemberForm({
           />
         </label>
 
+        {/* Member Bank & UPI Account Details (for direct GPay/UPI redirects) */}
+        <div className="space-y-3 rounded-2xl border border-surface-border bg-surface-muted/60 p-3.5">
+          <BilingualText
+            i18nKey="members.bankSectionTitle"
+            primaryClassName="text-sm font-bold text-ink-primary"
+            secondaryClassName="text-[10px]"
+          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink-secondary">{t('bank.bankName')}</span>
+              <input
+                type="text"
+                placeholder="SBI / Indian Bank"
+                {...form.register('bank_name')}
+                className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-3 text-xs text-ink-primary"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink-secondary">{t('bank.ifsc')}</span>
+              <input
+                type="text"
+                placeholder="SBIN0001234"
+                {...form.register('bank_ifsc')}
+                className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-3 text-xs uppercase text-ink-primary"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink-secondary">{t('bank.accountNumber')}</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Account No."
+                {...form.register('bank_account_no')}
+                className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-3 text-xs tabular-nums text-ink-primary"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink-secondary">{t('bank.upiId')}</span>
+              <input
+                type="text"
+                placeholder="name@okaxis"
+                {...form.register('upi_id')}
+                className="min-h-[44px] w-full rounded-xl border border-surface-border bg-white px-3 text-xs text-ink-primary"
+              />
+            </label>
+          </div>
+        </div>
+
         <label className="block space-y-1">
           <BilingualText
             i18nKey="members.idLast4"

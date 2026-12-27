@@ -13,7 +13,7 @@ import {
 
 export function BankAccountsPage() {
   const { t } = useTranslation();
-  const { isAdmin } = useAuth();
+  const { isPrimaryAdmin: isAdmin } = useAuth();
   const { data: accounts = [], isLoading, isError, refetch } = useBankAccounts();
   const createMutation = useCreateBankAccount();
   const deleteMutation = useDeleteBankAccount();

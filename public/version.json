@@ -1,7 +1,7 @@
 {
-  "version": "1.0.5",
-  "versionCode": 6,
-  "releasedAt": "2026-12-21",
-  "releaseNotes": "Real 51-member ledger migration support, historical-date interest calculation, loan/repayment editing, paginated savings totals, member index/ledger pages, and persistent APK signing",
+  "version": "1.0.6",
+  "versionCode": 7,
+  "releasedAt": "2026-12-27",
+  "releaseNotes": "New 4-step Billing with family view, suspense & cash denomination matching, read-only Savings, simplified Settings with XLSX migration export, fingerprint Bulk Savings, Status & Notifications audit, Accounts page, UPI/GPay redirect, and golden coin loader",
   "apkUrl": ""
 }

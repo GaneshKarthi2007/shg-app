@@ -20,6 +20,112 @@ import type {
 import type { MemberFormValues } from './schema';
 
 const DEMO_MEMBERS_KEY = 'shg_demo_members_v1';
+const LOCAL_SUSPENSE_KEY = 'shg_member_suspense_fallback_v1';
+const LOCAL_BANK_KEY = 'shg_member_bank_fallback_v1';
+
+interface MemberBankCache {
+  bank_name: string;
+  bank_account_no: string;
+  bank_ifsc: string;
+  upi_id: string;
+}
+
+function readMap<T>(key: string): Record<string, T> {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, T>;
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function writeMap<T>(key: string, map: Record<string, T>): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function enrichMemberExtras(member: Member): Member {
+  const suspenseMap = readMap<number>(LOCAL_SUSPENSE_KEY);
+  const bankMap = readMap<MemberBankCache>(LOCAL_BANK_KEY);
+  const cachedBank = bankMap[member.id];
+  return {
+    ...member,
+    suspense_amount:
+      typeof member.suspense_amount === 'number'
+        ? Number(member.suspense_amount)
+        : suspenseMap[member.id] ?? 0,
+    bank_name: member.bank_name || cachedBank?.bank_name || '',
+    bank_account_no: member.bank_account_no || cachedBank?.bank_account_no || '',
+    bank_ifsc: member.bank_ifsc || cachedBank?.bank_ifsc || '',
+    upi_id: member.upi_id || cachedBank?.upi_id || '',
+  };
+}
+
+/**
+ * Adds or subtracts a member's suspense balance (clamped >= 0).
+ * Works both with Supabase (`members.suspense_amount`) and gracefully via
+ * localStorage cache if the DB column migration hasn't been executed yet.
+ */
+export async function adjustMemberSuspense(
+  memberId: string,
+  deltaAmount: number,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<number> {
+  const delta = Math.round(deltaAmount * 100) / 100;
+  if (Math.abs(delta) < 0.01) return 0;
+
+  if (isDemoMode || !supabase || !groupId) {
+    const current = loadDemoMembers();
+    const idx = current.findIndex((m) => m.id === memberId);
+    if (idx === -1) return 0;
+    const prev = Number(current[idx].suspense_amount ?? 0);
+    const next = Math.max(0, Math.round((prev + delta) * 100) / 100);
+    const updated = [...current];
+    updated[idx] = { ...updated[idx], suspense_amount: next };
+    saveDemoMembers(updated);
+    return next;
+  }
+
+  const { data: row, error: fetchErr } = await supabase
+    .from('members')
+    .select('suspense_amount')
+    .eq('id', memberId)
+    .eq('group_id', groupId)
+    .maybeSingle();
+
+  if (fetchErr) {
+    // Column not migrated yet — store in local cache so billing never crashes
+    const map = readMap<number>(LOCAL_SUSPENSE_KEY);
+    const next = Math.max(0, Math.round(((map[memberId] ?? 0) + delta) * 100) / 100);
+    map[memberId] = next;
+    writeMap(LOCAL_SUSPENSE_KEY, map);
+    return next;
+  }
+
+  const currentVal = Number((row as { suspense_amount?: number } | null)?.suspense_amount ?? 0);
+  const nextVal = Math.max(0, Math.round((currentVal + delta) * 100) / 100);
+
+  const { error: updateErr } = await supabase
+    .from('members')
+    .update({ suspense_amount: nextVal })
+    .eq('id', memberId)
+    .eq('group_id', groupId);
+
+  if (updateErr) {
+    const map = readMap<number>(LOCAL_SUSPENSE_KEY);
+    map[memberId] = nextVal;
+    writeMap(LOCAL_SUSPENSE_KEY, map);
+  }
+  return nextVal;
+}
 
 export interface MemberSummary extends Member {
   totalSavings: number;
@@ -211,9 +317,10 @@ export async function fetchMembersWithSummary(
   }
 
   return sortMembers(members).map((member) => {
+    const enriched = enrichMemberExtras(member);
     const activeLoanBalance = loanDueByMember.get(member.id) ?? 0;
     return {
-      ...member,
+      ...enriched,
       totalSavings: Math.round((savingsByMember.get(member.id) ?? 0) * 100) / 100,
       activeLoanBalance: Math.round(activeLoanBalance * 100) / 100,
       hasLoanDue: activeLoanBalance > 0.01,
@@ -365,7 +472,7 @@ export async function fetchMemberPassbook(
   const attendedCount = attendance.filter((a) => a.present).length;
 
   return {
-    member,
+    member: enrichMemberExtras(member),
     totalSavings,
     activeLoanBalance,
     attendedCount,
@@ -380,6 +487,12 @@ export async function createMember(
   groupId: string | null,
   isDemoMode: boolean,
 ): Promise<Member> {
+  const bankCache: MemberBankCache = {
+    bank_name: (values.bank_name ?? '').trim(),
+    bank_account_no: (values.bank_account_no ?? '').trim(),
+    bank_ifsc: (values.bank_ifsc ?? '').trim().toUpperCase(),
+    upi_id: (values.upi_id ?? '').trim(),
+  };
   const payload = {
     member_no: values.member_no && values.member_no > 0 ? Math.floor(values.member_no) : null,
     index_page: values.index_page && values.index_page > 0 ? Math.floor(values.index_page) : null,
@@ -392,6 +505,7 @@ export async function createMember(
     status: values.status,
     id_last4: values.id_last4.trim() === '' ? null : values.id_last4.trim(),
     family_code: values.family_code.trim().toUpperCase(),
+    ...bankCache,
   };
 
   if (isDemoMode) {
@@ -399,6 +513,7 @@ export async function createMember(
       id: `demo-member-${Date.now()}`,
       group_id: groupId ?? DEMO_GROUP_ID,
       photo_url: null,
+      suspense_amount: 0,
       ...payload,
     };
     const current = loadDemoMembers();
@@ -420,12 +535,16 @@ export async function createMember(
     .single();
 
   if (error) {
-    // Graceful fallback if migrations 007/008 haven't been run yet
+    // Graceful fallback if optional columns haven't been migrated yet
     if (
       error.message.includes('family_code') ||
       error.message.includes('member_no') ||
       error.message.includes('index_page') ||
-      error.message.includes('ledger_page')
+      error.message.includes('ledger_page') ||
+      error.message.includes('bank_name') ||
+      error.message.includes('bank_account_no') ||
+      error.message.includes('bank_ifsc') ||
+      error.message.includes('upi_id')
     ) {
       const basePayload = {
         name_ta: payload.name_ta,
@@ -441,17 +560,22 @@ export async function createMember(
         .select('*')
         .single();
       if (retry.error) throw new Error(retry.error.message);
-      return {
-        ...(retry.data as Member),
+      const created = retry.data as Member;
+      const bankMap = readMap<MemberBankCache>(LOCAL_BANK_KEY);
+      bankMap[created.id] = bankCache;
+      writeMap(LOCAL_BANK_KEY, bankMap);
+      return enrichMemberExtras({
+        ...created,
         member_no: payload.member_no,
         index_page: payload.index_page,
         ledger_page: payload.ledger_page,
         family_code: payload.family_code,
-      };
+        ...bankCache,
+      });
     }
     throw new Error(error.message);
   }
-  return data as Member;
+  return enrichMemberExtras(data as Member);
 }
 
 export async function updateMember(
@@ -460,6 +584,12 @@ export async function updateMember(
   groupId: string | null,
   isDemoMode: boolean,
 ): Promise<Member> {
+  const bankCache: MemberBankCache = {
+    bank_name: (values.bank_name ?? '').trim(),
+    bank_account_no: (values.bank_account_no ?? '').trim(),
+    bank_ifsc: (values.bank_ifsc ?? '').trim().toUpperCase(),
+    upi_id: (values.upi_id ?? '').trim(),
+  };
   const payload = {
     member_no: values.member_no && values.member_no > 0 ? Math.floor(values.member_no) : null,
     index_page: values.index_page && values.index_page > 0 ? Math.floor(values.index_page) : null,
@@ -472,6 +602,7 @@ export async function updateMember(
     status: values.status,
     id_last4: values.id_last4.trim() === '' ? null : values.id_last4.trim(),
     family_code: values.family_code.trim().toUpperCase(),
+    ...bankCache,
   };
 
   if (isDemoMode) {
@@ -502,35 +633,34 @@ export async function updateMember(
       error.message.includes('family_code') ||
       error.message.includes('member_no') ||
       error.message.includes('index_page') ||
-      error.message.includes('ledger_page')
+      error.message.includes('ledger_page') ||
+      error.message.includes('bank_name') ||
+      error.message.includes('bank_account_no') ||
+      error.message.includes('bank_ifsc') ||
+      error.message.includes('upi_id')
     ) {
-      const basePayload = {
-        name_ta: payload.name_ta,
-        name_en: payload.name_en,
-        phone: payload.phone,
-        joined_on: payload.joined_on,
-        status: payload.status,
-        id_last4: payload.id_last4,
-      };
+      const bankMap = readMap<MemberBankCache>(LOCAL_BANK_KEY);
+      bankMap[memberId] = bankCache;
+      writeMap(LOCAL_BANK_KEY, bankMap);
+      const { bank_name: _bn, bank_account_no: _ba, bank_ifsc: _bi, upi_id: _u, ...withoutBank } =
+        payload;
+      void _bn;
+      void _ba;
+      void _bi;
+      void _u;
       const retry = await supabase
         .from('members')
-        .update(basePayload)
+        .update(withoutBank)
         .eq('id', memberId)
         .eq('group_id', groupId)
         .select('*')
         .single();
       if (retry.error) throw new Error(retry.error.message);
-      return {
-        ...(retry.data as Member),
-        member_no: payload.member_no,
-        index_page: payload.index_page,
-        ledger_page: payload.ledger_page,
-        family_code: payload.family_code,
-      };
+      return enrichMemberExtras({ ...(retry.data as Member), ...bankCache });
     }
     throw new Error(error.message);
   }
-  return data as Member;
+  return enrichMemberExtras(data as Member);
 }
 
 export async function deleteMember(

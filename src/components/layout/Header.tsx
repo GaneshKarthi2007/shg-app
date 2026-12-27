@@ -1,14 +1,21 @@
-import { ArrowLeft, Menu, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
+import { useMemo } from 'react';
+import { ArrowLeft, Bell, Menu, RefreshCw, Settings, Wifi, WifiOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSync } from '../../contexts/SyncContext';
+import { useSettlements } from '../../features/billing/hooks';
+import { useLoans } from '../../features/loans/hooks';
+import { runLedgerAudit } from '../../features/status/auditLogic';
 import { localizeMixedText } from '../../lib/format';
 
 function shouldShowBack(pathname: string): boolean {
   return (
     pathname === '/reports' ||
+    pathname === '/status' ||
+    pathname === '/accounts' ||
     pathname === '/settings' ||
+    pathname.startsWith('/settings/') ||
     pathname === '/bank-accounts' ||
     pathname.startsWith('/members/') ||
     pathname.startsWith('/loans/')
@@ -25,6 +32,13 @@ export function Header({ onOpenMenu }: HeaderProps) {
   const { isOnline, pendingCount, isSyncing, syncNow } = useSync();
   const location = useLocation();
   const navigate = useNavigate();
+  const { data: loans = [] } = useLoans();
+  const { data: settlements = [] } = useSettlements();
+
+  const alertCount = useMemo(
+    () => runLedgerAudit(loans, settlements).length,
+    [loans, settlements],
+  );
 
   const isTamil = i18n.language !== 'en';
   const lang = isTamil ? 'ta' : 'en';
@@ -110,17 +124,36 @@ export function Header({ onOpenMenu }: HeaderProps) {
           </div>
         </div>
 
-        <Link
-          to="/settings"
-          aria-label={t('header.settings')}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
-            location.pathname === '/settings'
-              ? 'bg-white text-brand'
-              : 'bg-white/15 text-white active:bg-white/25'
-          }`}
-        >
-          <Settings className="h-5 w-5" aria-hidden="true" />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            to="/status"
+            aria-label={t('status.title')}
+            className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+              location.pathname === '/status'
+                ? 'bg-white text-brand'
+                : 'bg-white/15 text-white active:bg-white/25'
+            }`}
+          >
+            <Bell className="h-5 w-5" aria-hidden="true" />
+            {alertCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-status-danger px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[#0F6B4F]">
+                {alertCount > 99 ? '99+' : alertCount}
+              </span>
+            )}
+          </Link>
+
+          <Link
+            to="/settings"
+            aria-label={t('header.settings')}
+            className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+              location.pathname.startsWith('/settings')
+                ? 'bg-white text-brand'
+                : 'bg-white/15 text-white active:bg-white/25'
+            }`}
+          >
+            <Settings className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </header>
   );

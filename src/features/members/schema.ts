@@ -30,6 +30,10 @@ export const memberFormSchema = z.object({
       message: 'validation.idLast4',
     }),
   family_code: z.string().trim().max(20, 'validation.tooLarge'),
+  bank_name: z.string().trim().max(80, 'validation.tooLarge').optional(),
+  bank_account_no: z.string().trim().max(30, 'validation.tooLarge').optional(),
+  bank_ifsc: z.string().trim().max(20, 'validation.tooLarge').optional(),
+  upi_id: z.string().trim().max(80, 'validation.tooLarge').optional(),
   bulk_amount: z.coerce
     .number()
     .finite()

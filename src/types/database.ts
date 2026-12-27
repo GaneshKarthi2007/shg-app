@@ -36,6 +36,11 @@ export interface Member {
   photo_url: string | null;
   id_last4: string | null;
   family_code?: string;
+  suspense_amount?: number;
+  bank_name?: string;
+  bank_account_no?: string;
+  bank_ifsc?: string;
+  upi_id?: string;
   created_at?: string;
   updated_at?: string;
 }

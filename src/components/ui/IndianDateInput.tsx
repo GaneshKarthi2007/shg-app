@@ -1,9 +1,8 @@
 import { useRef } from 'react';
 import { CalendarDays } from 'lucide-react';
-import { formatShortDate } from '../../lib/format';
 
 interface IndianDateInputProps {
-  value: string; // YYYY-MM-DD
+  value: string; // YYYY-MM-DD (or YYYY-MM)
   onChange: (isoDate: string) => void;
   disabled?: boolean;
   snapToTenth?: boolean;
@@ -11,20 +10,39 @@ interface IndianDateInputProps {
   className?: string;
 }
 
+function toYearMonth(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}` : '';
+}
+
+function formatMonthWithTenth(iso: string): string {
+  const ym = toYearMonth(iso);
+  if (!ym) return '';
+  const [y, m] = ym.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m)) return '';
+  const d = new Date(y, m - 1, 10);
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
 /**
- * Displays dates strictly in Indian format (dd/mm/yyyy) on every phone & browser,
- * while opening the native calendar picker when tapped.
- * Optionally snaps any chosen date to the 10th of the selected month.
+ * Month & Year selector used across the entire app (no day selection needed).
+ * Every selected month automatically maps to the 10th (e.g. 2026-12-10) and
+ * displays cleanly as "10 Dec 2026".
  */
 export function IndianDateInput({
   value,
   onChange,
   disabled = false,
-  snapToTenth = false,
-  placeholder = 'dd/mm/yyyy',
+  placeholder = 'MMM YYYY',
   className = '',
 }: IndianDateInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const ymValue = toYearMonth(value);
+  const display = formatMonthWithTenth(value);
 
   const handleOpen = () => {
     if (disabled) return;
@@ -35,25 +53,21 @@ export function IndianDateInput({
         el.showPicker();
         return;
       } catch {
-        // Fallback to focus/click below
+        // Fallback to focus below
       }
     }
     el.focus();
   };
 
-  const handleChange = (raw: string) => {
-    if (!raw) {
+  const handleChange = (rawYm: string) => {
+    if (!rawYm) {
       onChange('');
       return;
     }
-    if (snapToTenth) {
-      const m = raw.match(/^(\d{4})-(\d{2})-/);
-      if (m) {
-        onChange(`${m[1]}-${m[2]}-10`);
-        return;
-      }
+    const m = rawYm.match(/^(\d{4})-(\d{2})/);
+    if (m) {
+      onChange(`${m[1]}-${m[2]}-10`);
     }
-    onChange(raw);
   };
 
   return (
@@ -62,19 +76,19 @@ export function IndianDateInput({
         type="button"
         disabled={disabled}
         onClick={handleOpen}
-        className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-xl border border-surface-border bg-white px-3 text-left text-sm font-semibold tabular-nums text-ink-primary transition-colors hover:border-brand-border disabled:bg-surface-muted disabled:text-ink-secondary"
+        className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-2xl border border-surface-border bg-white px-3 text-left text-sm font-semibold tabular-nums text-ink-primary transition-colors hover:border-brand-border disabled:bg-surface-muted disabled:text-ink-secondary"
       >
-        <span className={value ? 'text-ink-primary' : 'text-ink-muted'}>
-          {value ? formatShortDate(value) : placeholder}
+        <span className={display ? 'text-ink-primary' : 'text-ink-muted'}>
+          {display || placeholder}
         </span>
         <CalendarDays className="h-4 w-4 shrink-0 text-brand dark:text-brand-dark" aria-hidden="true" />
       </button>
 
       <input
         ref={inputRef}
-        type="date"
+        type="month"
         disabled={disabled}
-        value={value}
+        value={ymValue}
         onChange={(e) => handleChange(e.target.value)}
         tabIndex={-1}
         aria-hidden="true"
@@ -83,4 +97,3 @@ export function IndianDateInput({
     </div>
   );
 }
-

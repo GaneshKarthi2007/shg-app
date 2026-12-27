@@ -1,5 +1,5 @@
 /**
- * Generates idempotent SQL migration supabase/migrations/009_migrate_real_ledger.sql
+ * Generates idempotent SQL migration supabase/migrations/004_real_loan_ledger.sql
  * directly from the uploaded Member_Index.xlsx and Member_Loan_Ledger.xlsx files.
  *
  * Run: node scripts/generate-migration.mjs
@@ -16,7 +16,7 @@ const INDEX_PATH =
 const LEDGER_PATH =
   process.argv[3] ||
   'C:/Users/acer/.gemini/antigravity/brain/814f35e8-dbeb-4269-abd8-802015de386e/.user_uploaded/media_1797818828380_02e81a78.xlsx';
-const OUT_PATH = path.resolve('supabase/migrations/009_migrate_real_ledger.sql');
+const OUT_PATH = path.resolve('supabase/migrations/004_real_loan_ledger.sql');
 
 function detUuid(key) {
   const hash = crypto.createHash('sha1').update(`shg-real-ledger:${key}`).digest('hex');

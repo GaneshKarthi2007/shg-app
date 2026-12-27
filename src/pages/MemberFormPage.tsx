@@ -20,7 +20,7 @@ export function MemberFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { group, isAdmin, isDemoMode } = useAuth();
+  const { group, isPrimaryAdmin: isAdmin, isDemoMode } = useAuth();
 
   const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(
     isEdit ? id : undefined,
@@ -78,6 +78,10 @@ export function MemberFormPage() {
         status: passbook.member.status,
         id_last4: passbook.member.id_last4 ?? '',
         family_code: passbook.member.family_code ?? '',
+        bank_name: passbook.member.bank_name ?? '',
+        bank_account_no: passbook.member.bank_account_no ?? '',
+        bank_ifsc: passbook.member.bank_ifsc ?? '',
+        upi_id: passbook.member.upi_id ?? '',
         bulk_amount: 0,
         bulk_upto_month: currentYearMonth,
       }
@@ -92,6 +96,10 @@ export function MemberFormPage() {
         status: 'active',
         id_last4: '',
         family_code: '',
+        bank_name: '',
+        bank_account_no: '',
+        bank_ifsc: '',
+        upi_id: '',
         bulk_amount: 0,
         bulk_upto_month: currentYearMonth,
       };

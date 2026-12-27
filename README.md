@@ -44,12 +44,11 @@ VITE_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY
 *(If `.env` is omitted, the app runs safely in **Demo Mode** using seeded sample data stored in `localStorage`.)*
 
 ### 3. Run Supabase SQL Migrations (in order)
-Paste and execute these files in the **Supabase SQL Editor**:
-1. `supabase/migrations/001_initial_schema.sql` — 8 tables, constraints, indexes, loan auto-close trigger.
-2. `supabase/migrations/002_rls_policies.sql` — RLS on every table, `group_id` isolation, `admin` write / `member` read-only policies, `create_group_with_admin` RPC.
-3. `supabase/migrations/003_seed.sql` — Sample **Malligai Women SHG** with 7 members, 3 meetings, savings, loans, and repayments.
-4. `supabase/migrations/004_backend_logic.sql` — Atomic RPCs (`upsert_meeting_savings`, `record_loan_repayment`, `get_group_dashboard_summary`).
-5. `supabase/migrations/005_assign_admin.sql` — Idempotent script to assign the configured admin user (`slganesh413@gmail.com`) to the seeded group.
+Paste and execute these 4 files in the **Supabase SQL Editor**:
+1. `supabase/migrations/001_schema_and_rls.sql` — All 11 tables, indexes, loan auto-sync triggers, RLS policies, and RPCs (idempotent).
+2. `supabase/migrations/002_assign_admin.sql` — Links the admin account (`slganesh413@gmail.com`) to the group.
+3. `supabase/migrations/003_members_with_family_codes.sql` — Upserts the 51 real members with `member_no`, notebook pages, and `family_code` (removes old/extra members).
+4. `supabase/migrations/004_real_loan_ledger.sql` — Imports the 44 loan cycles, 61 disbursements, and 698 repayments (24% p.a. reducing balance).
 
 See [supabase/README.md](supabase/README.md) for RLS verification steps.
 

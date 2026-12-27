@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
+  Building2,
   CalendarCheck2,
   Edit3,
   Landmark,
@@ -18,15 +21,18 @@ import { useAuth } from '../contexts/AuthContext';
 import { RepaymentModal } from '../features/loans/RepaymentModal';
 import type { EnrichedLoan, RepaymentInput } from '../features/loans/api';
 import { useDeleteRepayment, useUpdateRepayment } from '../features/loans/hooks';
+import { adjustMemberSuspense } from '../features/members/api';
 import { useDeleteMember, useMemberPassbook } from '../features/members/hooks';
 import { formatINR, formatShortDate, localizeMixedText } from '../lib/format';
+import { openUpiPayment } from '../lib/upi';
 import type { LoanRepayment } from '../types/database';
 
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { i18n, t } = useTranslation();
-  const { isAdmin } = useAuth();
+  const { group, isAdmin, isPrimaryAdmin, isDemoMode } = useAuth();
 
   const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(id);
   const deleteMutation = useDeleteMember();
@@ -35,6 +41,9 @@ export function MemberDetailPage() {
 
   const [tab, setTab] = useState<'savings' | 'loans'>('savings');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [returnAmountStr, setReturnAmountStr] = useState('');
+  const [showReturnBox, setShowReturnBox] = useState(false);
   const [editingRepayment, setEditingRepayment] = useState<{
     loan: EnrichedLoan;
     repayment: LoanRepayment;
@@ -153,31 +162,144 @@ export function MemberDetailPage() {
           )}
         </div>
 
-        {isAdmin && (
-          <div className="grid grid-cols-2 gap-2.5 border-t border-surface-border pt-3">
+        {/* Suspense Balance + Member Bank/UPI Redirect */}
+        {(Number(member.suspense_amount ?? 0) > 0 || member.upi_id || member.bank_account_no) && (
+          <div className="space-y-2.5 rounded-2xl border border-brand-border bg-brand-light/60 p-3">
+            {Number(member.suspense_amount ?? 0) > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold text-brand-dark/80">
+                    {t('suspense.balanceLabel')}
+                  </p>
+                  <p className="text-base font-bold tabular-nums text-brand-dark">
+                    {formatINR(Number(member.suspense_amount ?? 0), true)}
+                  </p>
+                </div>
+                {isPrimaryAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReturnAmountStr(String(Number(member.suspense_amount ?? 0)));
+                      setShowReturnBox((prev) => !prev);
+                    }}
+                    className="min-h-[38px] rounded-xl bg-brand px-3 text-xs font-bold text-white"
+                  >
+                    {t('suspense.returnBtn')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {showReturnBox && isPrimaryAdmin && (
+              <div className="flex items-center gap-2 border-t border-brand-border pt-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={returnAmountStr}
+                  onChange={(e) => setReturnAmountStr(e.target.value)}
+                  className="min-h-[40px] flex-1 rounded-xl border border-surface-border bg-white px-3 text-sm font-bold tabular-nums text-ink-primary"
+                />
+                <button
+                  type="button"
+                  disabled={returnBusy}
+                  onClick={async () => {
+                    const amt = Math.min(
+                      Math.max(0, Number(returnAmountStr) || 0),
+                      Number(member.suspense_amount ?? 0),
+                    );
+                    if (amt <= 0) return;
+                    setReturnBusy(true);
+                    try {
+                      await adjustMemberSuspense(member.id, -amt, group?.id ?? null, isDemoMode);
+                      void queryClient.invalidateQueries({ queryKey: ['members'] });
+                      void queryClient.invalidateQueries({ queryKey: ['member-passbook'] });
+                      setShowReturnBox(false);
+                      if (member.upi_id) {
+                        openUpiPayment({
+                          upiId: member.upi_id,
+                          payeeName: member.name_en,
+                          amount: amt,
+                          note: `SHG Suspense Return - ${member.name_en}`,
+                        });
+                      }
+                    } finally {
+                      setReturnBusy(false);
+                    }
+                  }}
+                  className="min-h-[40px] shrink-0 rounded-xl bg-[#1F9D55] px-3 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {member.upi_id ? t('suspense.returnAndPayUpi') : t('suspense.confirmReturn')}
+                </button>
+              </div>
+            )}
+
+            {(member.bank_name || member.bank_account_no || member.upi_id) && (
+              <div className="flex items-center justify-between gap-2 border-t border-brand-border/60 pt-2 text-xs">
+                <div className="flex min-w-0 items-center gap-2 text-ink-secondary">
+                  <Building2 className="h-4 w-4 shrink-0 text-brand-dark" aria-hidden="true" />
+                  <p className="truncate font-medium">
+                    {[member.bank_name, member.bank_account_no, member.bank_ifsc, member.upi_id]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                {member.upi_id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openUpiPayment({
+                        upiId: member.upi_id || '',
+                        payeeName: member.name_en,
+                        amount: 0,
+                        note: `SHG Payment - ${member.name_en}`,
+                      })
+                    }
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full bg-[#1F9D55] px-2.5 text-[11px] font-bold text-white"
+                  >
+                    <span>{t('members.payUpiBtn')}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isPrimaryAdmin && (
+          <div className="space-y-2 border-t border-surface-border pt-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                to={`/members/${member.id}/edit`}
+                className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-brand bg-white px-3 text-sm font-semibold text-brand active:bg-surface-muted"
+              >
+                <Edit3 className="h-4 w-4" aria-hidden="true" />
+                <BilingualText
+                  i18nKey="common.edit"
+                  primaryClassName="text-brand"
+                  compact
+                />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(true)}
+                className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-status-danger/30 bg-status-dangerBg px-3 text-sm font-semibold text-status-danger"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <BilingualText
+                  i18nKey="common.delete"
+                  primaryClassName="text-status-danger"
+                  compact
+                />
+              </button>
+            </div>
             <Link
-              to={`/members/${member.id}/edit`}
-              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-brand bg-white px-3 text-sm font-semibold text-brand active:bg-surface-muted"
+              to={`/settings/bulk-savings?memberId=${member.id}`}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-brand-light px-3 text-xs font-bold text-brand-dark"
             >
-              <Edit3 className="h-4 w-4" aria-hidden="true" />
-              <BilingualText
-                i18nKey="common.edit"
-                primaryClassName="text-brand"
-                compact
-              />
+              <Wallet className="h-4 w-4" aria-hidden="true" />
+              <span>{t('bulkSavings.openForMember')}</span>
             </Link>
-            <button
-              type="button"
-              onClick={() => setConfirmOpen(true)}
-              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-status-danger/30 bg-status-dangerBg px-3 text-sm font-semibold text-status-danger"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <BilingualText
-                i18nKey="common.delete"
-                primaryClassName="text-status-danger"
-                compact
-              />
-            </button>
           </div>
         )}
       </Card>

@@ -2,7 +2,7 @@
 -- SHG Digital Register - Assign slganesh413@gmail.com as Admin
 -- =============================================================================
 -- Run this in the Supabase SQL Editor AFTER:
---   1. Running 001_initial_schema.sql, 002_rls_policies.sql, 003_seed.sql
+--   1. Running 001_schema_and_rls.sql
 --   2. Creating/signing up slganesh413@gmail.com in Authentication -> Users
 --
 -- Safe & idempotent: can be re-run anytime without duplicating rows.
@@ -32,7 +32,7 @@ BEGIN
       'அலங்காநல்லூர் (Alanganallur)',
       'மதுரை (Madurai)',
       500.00,
-      12.00
+      24.00
     );
   END IF;
 
