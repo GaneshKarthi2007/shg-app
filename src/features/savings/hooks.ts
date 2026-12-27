@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { fetchSavingsSheet, saveMeetingSavings } from './api';
+import { deleteSavingsEntry, fetchSavingsSheet, saveMeetingSavings } from './api';
 import type { SavingsInputRow } from './upsertLogic';
 
 export function useSavingsSheet(meetingDate: string) {
@@ -21,6 +21,22 @@ export function useSaveMeetingSavings() {
   return useMutation({
     mutationFn: (input: { meetingDate: string; venue: string; rows: SavingsInputRow[] }) =>
       saveMeetingSavings(input.meetingDate, input.venue, input.rows, group?.id ?? null, isDemoMode),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['savings-sheet'] });
+      void queryClient.invalidateQueries({ queryKey: ['members'] });
+      void queryClient.invalidateQueries({ queryKey: ['member-passbook'] });
+      void queryClient.invalidateQueries({ queryKey: ['group-dataset'] });
+    },
+  });
+}
+
+export function useDeleteSavingsEntry() {
+  const queryClient = useQueryClient();
+  const { group, isDemoMode } = useAuth();
+
+  return useMutation({
+    mutationFn: (entryId: string) =>
+      deleteSavingsEntry(entryId, group?.id ?? null, isDemoMode),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['savings-sheet'] });
       void queryClient.invalidateQueries({ queryKey: ['members'] });

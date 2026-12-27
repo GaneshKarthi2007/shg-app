@@ -139,6 +139,8 @@
     "loanStatusClosed": "Closed",
     "deleteTitle": "Delete this member?",
     "deleteMessage": "This may also remove the member's savings and loan history. Continue?",
+    "deleteSavingTitle": "Delete this savings entry?",
+    "deleteSavingMessage": "This wrong savings entry will be permanently removed and totals will update.",
     "adminOnlyForm": "Only Admin (Treasurer) can add or edit members.",
     "backToMembers": "Back to Members",
     "idMaskedPrefix": "XXXX-XXXX-"

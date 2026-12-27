@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { ShgLoaderOverlay } from '../ui/ShgLoader';
+import { ShgLoader } from '../ui/ShgLoader';
 import { UpdateBanner } from '../ui/UpdateBanner';
 import { BottomNav } from './BottomNav';
 import { Header } from './Header';
@@ -16,13 +16,13 @@ export function AppLayout() {
     location.pathname.startsWith('/billing') ||
     location.pathname.startsWith('/loans');
 
-  // Show loader animation on every module change & page load
+  // Show integrated loader directly inside the app content area on every module change
   useEffect(() => {
     setNavKey((k) => k + 1);
     setRouteLoading(true);
     const timer = window.setTimeout(() => {
       setRouteLoading(false);
-    }, 360);
+    }, 340);
     return () => window.clearTimeout(timer);
   }, [location.pathname]);
 
@@ -32,16 +32,19 @@ export function AppLayout() {
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
       <UpdateBanner />
       <main className="mx-auto w-full max-w-[480px] px-4 pt-4 nav-spacer">
-        <Outlet />
+        {routeLoading ? (
+          <div className="flex min-h-[60vh] items-center justify-center">
+            <ShgLoader
+              key={navKey}
+              variant={isGoldRoute ? 'coin' : 'random'}
+              messageKey="common.loading"
+            />
+          </div>
+        ) : (
+          <Outlet />
+        )}
       </main>
       <BottomNav />
-      {routeLoading && (
-        <ShgLoaderOverlay
-          key={navKey}
-          variant={isGoldRoute ? 'coin' : 'random'}
-          messageKey="common.loading"
-        />
-      )}
     </div>
   );
 }

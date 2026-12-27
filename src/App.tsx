@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { HashRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { RequireAuth } from './components/layout/RequireAuth';
 import { AuthProvider } from './contexts/AuthContext';
@@ -46,7 +46,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <SyncProvider>
-          <BrowserRouter>
+          <HashRouter>
             <Routes>
               {/* Standalone attractive Login route */}
               <Route path="/login" element={<LoginPage />} />
@@ -86,7 +86,7 @@ export function App() {
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Routes>
-          </BrowserRouter>
+          </HashRouter>
         </SyncProvider>
       </AuthProvider>
     </QueryClientProvider>

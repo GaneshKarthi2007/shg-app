@@ -45,7 +45,7 @@ export function runLedgerAudit(
       memberNameTa: member?.name_ta ?? 'உறுப்பினர்',
       ledgerPage: member?.ledger_page ?? null,
       loanId: loan.id,
-      fixTo: member ? `/members/${member.id}` : '/loans',
+      fixTo: member ? `/members/${member.id}?tab=loans&loanId=${loan.id}` : '/loans',
     };
 
     // 1. Check loan status vs actual balance
@@ -96,6 +96,9 @@ export function runLedgerAudit(
           recorded: Number(r.amount),
           note: `Total ₹${r.amount} ≠ Principal ₹${r.principal_part} + Interest ₹${r.interest_part}`,
           ...baseInfo,
+          fixTo: member
+            ? `/members/${member.id}?tab=loans&loanId=${loan.id}&repaymentId=${r.id}`
+            : '/loans',
         });
       }
 
@@ -121,6 +124,9 @@ export function runLedgerAudit(
           recorded: recordedInterest,
           note: `Interest ₹${recordedInterest}; expected ₹${expectedInterest} on previous balance ₹${histBal}`,
           ...baseInfo,
+          fixTo: member
+            ? `/members/${member.id}?tab=loans&loanId=${loan.id}&repaymentId=${r.id}`
+            : '/loans',
         });
       }
 
@@ -133,6 +139,9 @@ export function runLedgerAudit(
           date: r.paid_on,
           note: r.note,
           ...baseInfo,
+          fixTo: member
+            ? `/members/${member.id}?tab=loans&loanId=${loan.id}&repaymentId=${r.id}`
+            : '/loans',
         });
       }
     }

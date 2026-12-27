@@ -15,7 +15,8 @@ function pickRandomVariant(): Exclude<LoaderVariant, 'coin' | 'random'> {
 }
 
 /**
- * Multi-variant SHG loader:
+ * Multi-variant SHG loader integrated seamlessly into the app surface
+ * (no extra border/card grid around the animation):
  * - `coin`: 3D spinning metallic GOLDEN ₹ Rupee Coin (for Billing & Loan Repayment)
  * - `pulse` / `dots` / `ring` / `bars`: general module loaders
  * - `random`: picks a random non-coin variant on mount
@@ -32,17 +33,21 @@ export function ShgLoader({
   );
 
   return (
-    <div className="flex flex-col items-center justify-center gap-3.5 py-8 text-center">
+    <div
+      className="flex flex-col items-center justify-center gap-3 py-10 text-center"
+      role="status"
+      aria-live="polite"
+    >
       {chosen === 'coin' && (
         <div className="flex flex-col items-center" aria-hidden="true">
-          <div className="shg-gold-coin flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#FDE68A] bg-gradient-to-br from-[#FEF08A] via-[#F59E0B] to-[#B45309] shadow-xl shadow-amber-500/40 ring-2 ring-[#92400E]/40">
+          <div className="shg-gold-coin flex h-16 w-16 items-center justify-center rounded-full border-4 border-[#FDE68A] bg-gradient-to-br from-[#FEF08A] via-[#F59E0B] to-[#B45309] shadow-lg shadow-amber-500/35 ring-2 ring-[#92400E]/30">
             <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#FEF3C7]/80 bg-gradient-to-tl from-[#D97706] to-[#FBBF24]">
               <span className="text-2xl font-black text-[#78350F] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]">
                 ₹
               </span>
             </div>
           </div>
-          <span className="shg-gold-shadow mt-2 h-2 w-12 rounded-full bg-amber-900/50 blur-[2px]" />
+          <span className="shg-gold-shadow mt-2 h-2 w-12 rounded-full bg-amber-900/40 blur-[2px]" />
         </div>
       )}
 
@@ -91,8 +96,8 @@ export function ShgLoader({
 }
 
 /**
- * Full-screen translucent loader overlay shown during module switches
- * and sensitive Billing / Loan Repayment saves.
+ * Seamless translucent overlay (NO extra floating card/border box) used during
+ * Billing & Loan Repayment saves so the Golden ₹ Coin integrates directly inside the app.
  */
 export function ShgLoaderOverlay({
   variant = 'random',
@@ -102,14 +107,8 @@ export function ShgLoaderOverlay({
   messageKey?: string;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-surface-bg/75 backdrop-blur-[2px]"
-      role="status"
-      aria-live="polite"
-    >
-      <div className="rounded-3xl border border-surface-border bg-surface-card/95 px-8 py-3 shadow-2xl">
-        <ShgLoader variant={variant} messageKey={messageKey} />
-      </div>
+    <div className="fixed inset-0 z-[40] flex items-center justify-center bg-surface-bg/80 backdrop-blur-[2px]">
+      <ShgLoader variant={variant} messageKey={messageKey} />
     </div>
   );
 }

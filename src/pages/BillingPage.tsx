@@ -89,7 +89,7 @@ export function BillingPage() {
   const [showAllFamily, setShowAllFamily] = useState(false);
   const [billedOn, setBilledOn] = useState(() => getNextAuctionDate());
   const [collectionStr, setCollectionStr] = useState('');
-  const [principalStr, setPrincipalStr] = useState('');
+  const [memberPrincipals, setMemberPrincipals] = useState<Record<string, string>>({});
   const [useSuspenseStr, setUseSuspenseStr] = useState('');
 
   // Step 4: Payment & cash denomination counter
@@ -153,11 +153,15 @@ export function BillingPage() {
   }, [activeMembers, selectedMember]);
 
   const hasMultipleFamily = familyMembers.length > 1;
-  const targetMembers = showAllFamily && hasMultipleFamily
-    ? familyMembers
-    : selectedMember
-      ? [selectedMember]
-      : [];
+  const targetMembers = useMemo(
+    () =>
+      showAllFamily && hasMultipleFamily
+        ? familyMembers
+        : selectedMember
+          ? [selectedMember]
+          : [],
+    [showAllFamily, hasMultipleFamily, familyMembers, selectedMember],
+  );
 
   const activeLoanByMember = useMemo(() => {
     const map = new Map<string, (typeof loans)[number]>();
@@ -204,8 +208,27 @@ export function BillingPage() {
   }, [targetMembers, defaultSaving, activeLoanByMember]);
 
   const collectionAmount = Math.max(0, Number(collectionStr) || 0);
-  const rawPrincipal = Math.max(0, Number(principalStr) || 0);
-  const principalAmount = Math.min(rawPrincipal, dues.loanBalance);
+  // Sum of manual per-member principal entries (each capped to that member's loan balance)
+  const principalByMember = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of targetMembers) {
+      const loan = activeLoanByMember.get(m.id);
+      if (!loan) {
+        map.set(m.id, 0);
+        continue;
+      }
+      const raw = Math.max(0, Number(memberPrincipals[m.id]) || 0);
+      map.set(m.id, Math.min(roundMoney(raw), loan.remainingBalance));
+    }
+    return map;
+  }, [targetMembers, activeLoanByMember, memberPrincipals]);
+
+  const principalAmount = useMemo(() => {
+    let sum = 0;
+    for (const val of principalByMember.values()) sum += val;
+    return roundMoney(sum);
+  }, [principalByMember]);
+
   const useSuspenseAmount = Math.min(
     Math.max(0, Number(useSuspenseStr) || 0),
     familySuspenseAvailable,
@@ -250,7 +273,7 @@ export function BillingPage() {
     setMemberId(id);
     setShowAllFamily(false);
     setCollectionStr('');
-    setPrincipalStr('');
+    setMemberPrincipals({});
     setUseSuspenseStr('');
     setDenoms(makeEmptyDenoms());
     setErrorText(null);
@@ -316,16 +339,14 @@ export function BillingPage() {
     if (!selectedMember || effectivePool <= 0) return;
 
     try {
-      let remPrin = principalAmount;
       let lastId = '';
 
-      // 1. Submit saving + interest (+ manual principal) for each billed member
+      // 1. Submit saving + interest (+ that member's manual principal) for each billed member
       for (let i = 0; i < targetMembers.length; i += 1) {
         const m = targetMembers[i];
         const loan = activeLoanByMember.get(m.id) ?? null;
         const intDue = loan ? calculateMonthlyInterest(loan.remainingBalance, loan.interest_pct) : 0;
-        const prinAlloc = loan ? Math.min(remPrin, loan.remainingBalance) : 0;
-        remPrin = roundMoney(remPrin - prinAlloc);
+        const prinAlloc = principalByMember.get(m.id) ?? 0;
 
         const isPrimaryRow = m.id === selectedMember.id || (i === 0 && !targetMembers.some((x) => x.id === selectedMember.id));
         const suspenseCreditHere = isPrimaryRow ? balanceToSuspense : 0;
@@ -651,12 +672,13 @@ export function BillingPage() {
           )}
         </div>
 
-        {/* Read-only Family Members List (only when Show All Family Members is clicked) */}
+        {/* Family Members List with Per-Member Manual Principal (only when Show All Family Members is clicked) */}
         {showAllFamily && hasMultipleFamily && (
           <Card className="divide-y divide-surface-border overflow-hidden rounded-3xl p-0">
             {familyMembers.map((fm) => {
               const l = activeLoanByMember.get(fm.id);
               const intDue = l ? calculateMonthlyInterest(l.remainingBalance, l.interest_pct) : 0;
+              const loanBal = l?.remainingBalance ?? 0;
               return (
                 <div key={fm.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
@@ -669,12 +691,35 @@ export function BillingPage() {
                       </p>
                       <p className="text-[10px] tabular-nums text-ink-muted">
                         {t('billing.savingPart')}: {formatINR(defaultSaving)} · {t('billing.interestPart')}: {formatINR(intDue)}
+                        {loanBal > 0 ? ` · ${t('billing.loanBalance')}: ${formatINR(loanBal)}` : ''}
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 font-bold tabular-nums text-brand dark:text-brand-dark">
-                    {formatINR(defaultSaving + intDue)}
-                  </span>
+                  {loanBal > 0 ? (
+                    <div className="relative w-[106px] shrink-0">
+                      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ink-muted">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder={t('billing.principalPart')}
+                        value={memberPrincipals[fm.id] ?? ''}
+                        onChange={(e) =>
+                          setMemberPrincipals((prev) => ({
+                            ...prev,
+                            [fm.id]: e.target.value,
+                          }))
+                        }
+                        className="min-h-[38px] w-full rounded-xl border border-brand-border bg-white pl-5 pr-2 text-right text-xs font-bold tabular-nums text-ink-primary"
+                      />
+                    </div>
+                  ) : (
+                    <span className="shrink-0 font-bold tabular-nums text-brand dark:text-brand-dark">
+                      {formatINR(defaultSaving + intDue)}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -729,8 +774,12 @@ export function BillingPage() {
             </div>
           )}
 
-          {/* ONE Common Collection Amount + Manual Principal Entry */}
-          <div className="grid grid-cols-2 gap-2.5 border-t border-amber-200/70 pt-3 dark:border-amber-700/30">
+          {/* ONE Common Collection Amount (+ single-member manual Principal when not expanded) */}
+          <div
+            className={`grid gap-2.5 border-t border-amber-200/70 pt-3 dark:border-amber-700/30 ${
+              showAllFamily && hasMultipleFamily ? 'grid-cols-1' : 'grid-cols-2'
+            }`}
+          >
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-ink-primary">
                 {t('billing.enterCollectionAmt')}
@@ -749,24 +798,31 @@ export function BillingPage() {
               </div>
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-ink-primary">
-                {t('billing.principalManual')}
-              </span>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-ink-muted">₹</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  disabled={dues.loanBalance <= 0}
-                  placeholder=""
-                  value={principalStr}
-                  onChange={(e) => setPrincipalStr(e.target.value)}
-                  className="min-h-[48px] w-full rounded-2xl border border-surface-border bg-white pl-7 pr-3 text-base font-bold tabular-nums text-ink-primary disabled:opacity-50"
-                />
-              </div>
-            </label>
+            {!(showAllFamily && hasMultipleFamily) && (
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-ink-primary">
+                  {t('billing.principalManual')}
+                </span>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-ink-muted">₹</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    inputMode="decimal"
+                    disabled={dues.loanBalance <= 0}
+                    placeholder=""
+                    value={memberPrincipals[selectedMember.id] ?? ''}
+                    onChange={(e) =>
+                      setMemberPrincipals((prev) => ({
+                        ...prev,
+                        [selectedMember.id]: e.target.value,
+                      }))
+                    }
+                    className="min-h-[48px] w-full rounded-2xl border border-surface-border bg-white pl-7 pr-3 text-base font-bold tabular-nums text-ink-primary disabled:opacity-50"
+                  />
+                </div>
+              </label>
+            )}
           </div>
 
           {/* Live Calculation Breakdown -> Balance to Suspense */}

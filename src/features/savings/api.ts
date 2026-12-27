@@ -351,3 +351,33 @@ export async function saveBulkMemberSavings(
   return rows.length;
 }
 
+/**
+ * Deletes a single mistaken savings entry by ID.
+ */
+export async function deleteSavingsEntry(
+  entryId: string,
+  groupId: string | null,
+  isDemoMode: boolean,
+): Promise<void> {
+  if (isDemoMode) {
+    const savings = loadDemoList(DEMO_SAVINGS_KEY, INITIAL_DEMO_SAVINGS);
+    saveDemoList(
+      DEMO_SAVINGS_KEY,
+      savings.filter((s) => s.id !== entryId),
+    );
+    return;
+  }
+
+  if (!supabase || !groupId) {
+    throw new Error('Not connected to a group');
+  }
+
+  const { error } = await supabase
+    .from('savings')
+    .delete()
+    .eq('id', entryId)
+    .eq('group_id', groupId);
+
+  if (error) throw new Error(error.message);
+}
+

@@ -143,6 +143,7 @@ jobs:
             ${{ steps.meta.outputs.notes }}
 
             Download `${{ steps.meta.outputs.apk_name }}` below and tap to install on Android.
+            Signing: ${{ steps.keystore.outputs.enabled == 'true' && 'Persistent keystore (supports in-place upgrades)' || 'Ephemeral debug keystore — add ANDROID_KEYSTORE_* secrets to enable seamless in-place upgrades' }}
           files: ${{ steps.meta.outputs.apk_name }}
 
       - name: Build GitHub Pages bundle (web app + latest version.json)

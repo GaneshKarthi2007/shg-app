@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
@@ -13,7 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BilingualText } from '../components/ui/BilingualText';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Card, EmptyState, ErrorState, LoadingState } from '../components/ui/States';
@@ -23,12 +23,14 @@ import type { EnrichedLoan, RepaymentInput } from '../features/loans/api';
 import { useDeleteRepayment, useUpdateRepayment } from '../features/loans/hooks';
 import { adjustMemberSuspense } from '../features/members/api';
 import { useDeleteMember, useMemberPassbook } from '../features/members/hooks';
+import { useDeleteSavingsEntry } from '../features/savings/hooks';
 import { formatINR, formatShortDate, localizeMixedText } from '../lib/format';
 import { openUpiPayment } from '../lib/upi';
 import type { LoanRepayment } from '../types/database';
 
 export function MemberDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { i18n, t } = useTranslation();
@@ -36,14 +38,19 @@ export function MemberDetailPage() {
 
   const { data: passbook, isLoading, isError, refetch } = useMemberPassbook(id);
   const deleteMutation = useDeleteMember();
+  const deleteSavingMutation = useDeleteSavingsEntry();
   const updateRepayMutation = useUpdateRepayment();
   const deleteRepayMutation = useDeleteRepayment();
 
-  const [tab, setTab] = useState<'savings' | 'loans'>('savings');
+  const [tab, setTab] = useState<'savings' | 'loans'>(() =>
+    searchParams.get('tab') === 'loans' ? 'loans' : 'savings',
+  );
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteSavingId, setDeleteSavingId] = useState<string | null>(null);
   const [returnBusy, setReturnBusy] = useState(false);
   const [returnAmountStr, setReturnAmountStr] = useState('');
   const [showReturnBox, setShowReturnBox] = useState(false);
+  const autoOpenedRepayRef = useRef(false);
   const [editingRepayment, setEditingRepayment] = useState<{
     loan: EnrichedLoan;
     repayment: LoanRepayment;
@@ -52,6 +59,38 @@ export function MemberDetailPage() {
     loan: EnrichedLoan;
     repaymentId: string;
   } | null>(null);
+
+  // Deep-link from Status & Notifications -> auto-open exact mistaken repayment modal
+  useEffect(() => {
+    const reqTab = searchParams.get('tab');
+    if (reqTab === 'loans') {
+      setTab('loans');
+    }
+    const targetRepId = searchParams.get('repaymentId');
+    if (!passbook || !targetRepId || autoOpenedRepayRef.current) return;
+
+    for (const loan of passbook.loans) {
+      const found = loan.repayments.find((r) => r.id === targetRepId);
+      if (found) {
+        autoOpenedRepayRef.current = true;
+        const enrichedLoan: EnrichedLoan = {
+          ...loan,
+          member: passbook.member,
+          totalRepaid: loan.repaidPrincipal + loan.repaidInterest,
+          progressPct:
+            Number(loan.principal) > 0
+              ? Math.min(
+                  100,
+                  Math.round((loan.repaidPrincipal / Number(loan.principal)) * 100),
+                )
+              : 100,
+          isClosed: loan.remainingBalance <= 0.01,
+        };
+        setEditingRepayment({ loan: enrichedLoan, repayment: found });
+        break;
+      }
+    }
+  }, [passbook, searchParams]);
 
   const isTamil = i18n.language !== 'en';
   const lang = isTamil ? 'ta' : 'en';
@@ -384,9 +423,21 @@ export function MemberDetailPage() {
                       </p>
                     )}
                   </div>
-                  <span className="shrink-0 text-sm font-bold tabular-nums text-brand">
-                    {formatINR(Number(entry.amount))}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-sm font-bold tabular-nums text-brand">
+                      {formatINR(Number(entry.amount))}
+                    </span>
+                    {isPrimaryAdmin && (
+                      <button
+                        type="button"
+                        aria-label={t('common.delete')}
+                        onClick={() => setDeleteSavingId(entry.id)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-status-danger/30 bg-status-dangerBg text-status-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </Card>
@@ -577,6 +628,19 @@ export function MemberDetailPage() {
           if (!deleteRepayTarget) return;
           await deleteRepayMutation.mutateAsync(deleteRepayTarget);
           setDeleteRepayTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteSavingId)}
+        titleKey="members.deleteSavingTitle"
+        messageKey="members.deleteSavingMessage"
+        isBusy={deleteSavingMutation.isPending}
+        onCancel={() => setDeleteSavingId(null)}
+        onConfirm={async () => {
+          if (!deleteSavingId) return;
+          await deleteSavingMutation.mutateAsync(deleteSavingId);
+          setDeleteSavingId(null);
         }}
       />
 

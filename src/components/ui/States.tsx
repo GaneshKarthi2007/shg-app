@@ -21,9 +21,9 @@ export function Card({
 
 export function LoadingState({ messageKey = 'common.loading' }: { messageKey?: string }) {
   return (
-    <Card className="rounded-3xl py-2">
+    <div className="flex min-h-[42vh] items-center justify-center">
       <ShgLoader messageKey={messageKey} />
-    </Card>
+    </div>
   );
 }
 

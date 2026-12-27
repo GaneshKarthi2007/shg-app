@@ -1,7 +1,7 @@
 {
-  "version": "1.0.6",
-  "versionCode": 7,
+  "version": "1.0.7",
+  "versionCode": 8,
   "releasedAt": "2026-12-27",
-  "releaseNotes": "New 4-step Billing with family view, suspense & cash denomination matching, read-only Savings, simplified Settings with XLSX migration export, fingerprint Bulk Savings, Status & Notifications audit, Accounts page, UPI/GPay redirect, and golden coin loader",
+  "releaseNotes": "Seamless integrated loaders, per-member manual principal in family billing, Status Fix deep-link, delete wrong savings entries, official GitHub Pages HTTPS support (HashRouter + relative base + ErrorBoundary), and signing visibility",
   "apkUrl": ""
 }
